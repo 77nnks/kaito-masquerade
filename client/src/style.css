@@ -196,7 +196,8 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .nb-guest.crossed span, .accuse-guest.crossed span { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
 .nb-clues { padding-left: 18px; font-size: 0.9em; }
 .nb-clues li { margin-bottom: 6px; }
-.nb-treasures { padding-left: 18px; font-size: 0.9em; }
+.nb-treasures { list-style: none; padding-left: 0; font-size: 0.9em; }
+.nb-treasures li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
 .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; margin-right: 6px; background: #3a2b48; border: 1px solid rgba(255, 255, 255, 0.1); }
 .clue-decisive .tag { background: var(--gold); color: #24160c; }
 .clue-witness .tag { background: #2f5f99; }
@@ -216,7 +217,7 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .notice span { display: block; margin-top: 6px; }
 .notice .seal { position: absolute; right: 18px; bottom: -14px; width: 48px; height: 48px; }
 .guest-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.guest { margin: 0; text-align: center; padding: 10px 6px; background: linear-gradient(180deg, rgba(90, 20, 38, 0.35), rgba(12, 10, 20, 0.6)); border: 1px solid rgba(217, 180, 90, 0.3); }
+.guest { margin: 0; text-align: center; padding: 10px 6px; background: radial-gradient(ellipse 60% 45% at 50% 38%, rgba(246, 220, 140, 0.28), transparent 70%), linear-gradient(180deg, rgba(90, 20, 38, 0.35), rgba(12, 10, 20, 0.6)); border: 1px solid rgba(217, 180, 90, 0.3); }
 .guest b { color: var(--gold); }
 .guest small { color: var(--muted); }
 .case-lead { color: var(--gold); text-align: center; }
@@ -326,3 +327,21 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .verdict.ng { color: #ff8a9a; }
 .verdict .stars { color: var(--gold); margin-left: 8px; }
 .cases-screen .back-row { text-align: center; }
+
+/* ================= 館の背景 ================= */
+#bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+#bg .bg-room { position: absolute; inset: 0; opacity: 0.6; animation: bg-in 0.9s ease-out; }
+#bg .bg-room > svg, #bg .bg-room > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#bg::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 30%, rgba(8, 5, 12, 0.75) 100%),
+    linear-gradient(180deg, rgba(12, 10, 20, 0.35), rgba(12, 10, 20, 0.6));
+}
+@keyframes bg-in { from { opacity: 0; transform: scale(1.04); } to { opacity: 0.6; transform: none; } }
+.accuse-treasure { display: inline-flex; align-items: center; gap: 8px; }
+.treasure-svg { flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.finale .stolen { display: flex; align-items: center; gap: 10px; }
+/* 影絵が暗い背景に沈まないよう、人物の後ろにスポットライトを当てる */
+.nb-guest .guest-svg, .accuse-guest .guest-svg { background: radial-gradient(ellipse at 50% 40%, rgba(246, 220, 140, 0.22), transparent 70%); }
+.culprit-art { background: radial-gradient(ellipse at 50% 45%, rgba(246, 220, 140, 0.35), transparent 65%); }

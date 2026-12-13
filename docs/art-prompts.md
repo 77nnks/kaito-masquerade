@@ -1,0 +1,110 @@
+# 絵と音の素材: 生成プロンプト集と素材一覧
+
+ゲームの絵は、何も置かなくてもコード(SVG)で描かれます。
+画像生成(Codex など)で作った絵に差し替えたいときは、このファイルのプロンプトで生成します。
+生成したファイルは `client/public/assets/` に置き、`client/public/assets/manifest.json` に登録します。
+登録したものだけが差し替わり、登録していないものはコードの絵のままです。
+
+```json
+{
+  "images": {
+    "title": "img/title.webp",
+    "bg-ballroom": "img/bg-ballroom.webp"
+  },
+  "sfx": {
+    "correct": "sfx/correct.ogg"
+  }
+}
+```
+
+## 画風のきまり(全プロンプト共通)
+
+すべてのプロンプトの先頭に、下の「共通スタイル」をそのまま付けてください。画風をそろえるためです。
+
+> **共通スタイル**: Elegant shadow-puppet silhouette illustration, 1920s masquerade ball in a European mansion at night. Figures and furniture are pure near-black silhouettes (#08060c) with no inner detail. Background in deep velvet purple and wine red (#1f1229, #3a0e1c), with thin gold art-deco ornament lines (#d9b45a) and cool moonlight (#7d8fc8) through windows. Only small accents have color: masks, candle flames, jewels. Flat shapes, soft gradients, subtle paper texture, no text, no letters, no watermark.
+
+- 色: 影は #08060c、壁は紫 #1f1229、ワイン色 #3a0e1c、金 #d9b45a、月明かり #7d8fc8。
+- 人物や家具に細かい描き込みを入れない(輪郭だけで何か分かる形にする)。
+- 文字は入れない(画面の文字はゲームが描きます)。
+- 背景は暗めに。上にパネルや文字が重なるため、画面中央を明るくしすぎない。
+
+## 素材一覧
+
+| キー | ファイル(例) | サイズ | 使う場所 | 備考 |
+|---|---|---|---|---|
+| `title` | img/title.webp | 1260×780 | タイトル画面の絵 | 背景は透過 PNG/WebP 推奨 |
+| `bg-hall` | img/bg-hall.webp | 1920×1080 | タイトル・控えの間 | |
+| `bg-ballroom` | img/bg-ballroom.webp | 1920×1080 | 開幕・「証言の食い違い」・結末 | |
+| `bg-study` | img/bg-study.webp | 1920×1080 | 「指紋照合」 | |
+| `bg-library` | img/bg-library.webp | 1920×1080 | 「暗号解読」 | |
+| `bg-monitor` | img/bg-monitor.webp | 1920×1080 | 「防犯カメラの記憶」 | |
+| `bg-vault` | img/bg-vault.webp | 1920×1080 | 「金庫破り」 | |
+| `bg-garden` | img/bg-garden.webp | 1920×1080 | 「足跡をたどれ」 | |
+| `bg-staircase` | img/bg-staircase.webp | 1920×1080 | 告発 | |
+| `treasure-0` | img/treasure-0.webp | 256×256 | 青い涙のサファイア | 透過 |
+| `treasure-1` | img/treasure-1.webp | 256×256 | 月影の懐中時計 | 透過 |
+| `treasure-2` | img/treasure-2.webp | 256×256 | 女王の肖像画 | 透過 |
+| `treasure-3` | img/treasure-3.webp | 256×256 | 黄金の仮面 | 透過 |
+
+背景はゲーム内で 50% の濃さに落とし、周りを暗くして表示します。
+
+### 招待客の立ち絵はコードのまま
+
+招待客12人(毎回8人が登場)の立ち絵は `client/src/guests.ts` で描いています。
+仮面の色・背の高さ・手袋・香水が試合ごとに変わり、推理の手がかりになります。
+固定の画像にすると特徴が合わなくなるため、差し替えの対象にしていません。
+姿を描き直すときは `guests.ts` の人物ごとの定義を直してください。
+
+## プロンプト
+
+### title(タイトル画)
+共通スタイル + A golden venetian half-mask floating under a crystal chandelier, a single red feather and ribbon flowing from the mask, the faint silhouette of a phantom thief in a top hat and cape standing behind it. Centered composition, transparent background, glow around the chandelier.
+
+### bg-hall(玄関ホール)
+共通スタイル + Grand entrance hall of a mansion, double staircases curving up on both sides, a tall arched window in the center with moonlight, two framed portraits, a chandelier, red carpet. Wide shot, symmetrical, no people.
+
+### bg-ballroom(大広間)
+共通スタイル + Ballroom with a row of tall arched windows and marble pillars, three chandeliers, silhouettes of masked couples dancing in the distance. Wide shot, the center kept dark and empty.
+
+### bg-study(書斎)
+共通スタイル + Private study, a large writing desk with a desk lamp casting warm light, bookshelves on both sides, an arched window behind the desk, a magnifying glass and papers on the desk. No people.
+
+### bg-library(図書室)
+共通スタイル + Two-story library with towering bookshelves, a rolling ladder, a round rose window with moonlight in the center, a reading table with a candle. No people.
+
+### bg-monitor(警備室)
+共通スタイル + Security room hidden in the mansion, a wall of twelve small greenish CCTV monitors, a control desk with blinking red and green lamps, an empty chair seen from behind. Retro 1920s-meets-modern mood.
+
+### bg-vault(金庫室)
+共通スタイル + Underground vault room, a huge round steel vault door with a spoked handle in the center, gold rivets around it, iron bars on both sides, a single hanging lamp.
+
+### bg-garden(月夜の庭園)
+共通スタイル + Mansion garden at night, full moon, starry sky, trimmed hedges, cypress trees, a stone fountain, a gravel path leading away. Footprints faintly visible on the path.
+
+### bg-staircase(大階段)
+共通スタイル + Grand staircase with red carpet rising to an arched window, two large framed portraits on the walls, heavy wine-red curtains on both edges, dramatic mood for an accusation.
+
+### treasure-0 〜 3(盗まれそうな品)
+共通スタイル + Single object icon, centered, transparent background, gold rim light:
+- treasure-0: a teardrop-shaped blue sapphire pendant on a thin gold chain.
+- treasure-1: an antique gold pocket watch with a crescent moon engraved on the lid.
+- treasure-2: a small framed portrait of a queen in silhouette with a gold crown.
+- treasure-3: a golden venetian mask with a red feather.
+
+## 効果音
+
+効果音も、何も置かなければコードで合成した音が鳴ります。
+差し替えるときは `manifest.json` の `sfx` に登録します(ogg / mp3 / wav)。
+
+| キー | 鳴る場面 | 長さの目安 |
+|---|---|---|
+| `click` | ボタンを押したとき | 0.1秒 |
+| `hover` | (予備) | 0.1秒 |
+| `correct` | 正解 | 0.6秒 |
+| `wrong` | 不正解 | 0.5秒 |
+| `tick` | 残り5秒の秒針 | 0.1秒 |
+| `phase` | 幕間の見出し | 1秒 |
+| `count` | 3・2・1 | 0.2秒 |
+| `go` | 捜査開始 | 0.6秒 |
+| `clue` | 手がかりを受け取る | 0.8秒 |
+| `reveal` | 犯人の仮面がはがれる | 1.5秒 |

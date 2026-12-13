@@ -1,59 +1,8 @@
 // 影絵・シルエット風の絵をSVGで生成する
-import type { FingerprintParams, Guest } from "../../shared/src/protocol";
+import type { FingerprintParams } from "../../shared/src/protocol";
 import { imageUrl } from "./assets";
 
-export const MASK_COLOR: Record<Guest["mask"], string> = {
-  red: "#d6304a",
-  blue: "#3a7bd5",
-  gold: "#e0b23c",
-  green: "#3fae6a",
-};
-
-const SIL = "#0b0a10";
-
-/** 招待客のシルエット。仮面と手袋・香水だけ色がつく */
-export function guestSvg(g: Guest, size = 96): string {
-  const scale = g.height === "tall" ? 1 : 0.84;
-  const dy = (1 - scale) * 160;
-  const headwear = [
-    // シルクハット
-    `<rect x="36" y="4" width="28" height="22" rx="2" fill="${SIL}"/><rect x="28" y="24" width="44" height="5" rx="2" fill="${SIL}"/>`,
-    // 羽根飾り
-    `<path d="M62 22 C 70 4, 82 2, 86 0 C 80 10, 74 18, 64 26 Z" fill="${SIL}"/>`,
-    // まとめ髪
-    `<circle cx="50" cy="16" r="10" fill="${SIL}"/>`,
-    // 三角帽
-    `<path d="M30 28 L50 6 L70 28 Z" fill="${SIL}"/>`,
-  ][g.id % 4];
-  const dress =
-    g.id % 2 === 0
-      ? `<path d="M34 70 L66 70 L84 158 L16 158 Z" fill="${SIL}"/>` // ドレス
-      : `<path d="M32 66 L68 66 L70 120 L62 158 L54 158 L50 122 L46 158 L38 158 L30 120 Z" fill="${SIL}"/>`; // 燕尾服
-  const glove = g.gloves === "white" ? "#f2efe6" : "#1d1b26";
-  const gloveStroke = g.gloves === "white" ? "none" : "#5b5670";
-  const scent =
-    g.perfume === "none"
-      ? ""
-      : g.perfume === "rose"
-        ? `<g fill="#e86a8a" opacity="0.9"><circle cx="86" cy="52" r="3"/><circle cx="92" cy="42" r="2"/><circle cx="84" cy="34" r="1.6"/></g>`
-        : `<g fill="#f4f1d0" opacity="0.9"><path d="M86 52 l2 -4 l2 4 l-2 4z"/><path d="M92 40 l1.5 -3 l1.5 3 l-1.5 3z"/><circle cx="84" cy="32" r="1.4"/></g>`;
-  return `<svg class="guest-svg" viewBox="0 0 100 160" width="${size}" height="${size * 1.6}" aria-label="${g.name}">
-  <g transform="translate(0 ${dy}) translate(50 0) scale(${scale}) translate(-50 0)">
-    ${headwear}
-    <ellipse cx="50" cy="40" rx="15" ry="17" fill="${SIL}"/>
-    <rect x="44" y="54" width="12" height="12" fill="${SIL}"/>
-    ${dress}
-    <path d="M34 72 L18 112 L24 114 L38 82 Z" fill="${SIL}"/>
-    <path d="M66 72 L82 112 L76 114 L62 82 Z" fill="${SIL}"/>
-    <circle cx="20" cy="115" r="5" fill="${glove}" stroke="${gloveStroke}"/>
-    <circle cx="80" cy="115" r="5" fill="${glove}" stroke="${gloveStroke}"/>
-    <path d="M33 36 Q50 28 67 36 L64 46 Q57 42 50 46 Q43 42 36 46 Z" fill="${MASK_COLOR[g.mask]}"/>
-    <ellipse cx="43" cy="39" rx="3.2" ry="2" fill="${SIL}"/>
-    <ellipse cx="57" cy="39" rx="3.2" ry="2" fill="${SIL}"/>
-  </g>
-  ${scent}
-</svg>`;
-}
+export { MASK_COLOR, guestSvg } from "./guests";
 
 /** 指紋。パラメータが同じなら必ず同じ絵になる */
 export function fingerprintSvg(fp: FingerprintParams, size = 140): string {
@@ -148,4 +97,26 @@ export function titleArtSvg(): string {
     <path d="M-128 -14 C-150 -10 -170 10 -190 40 M-128 -14 C-146 0 -156 24 -160 60" fill="none" stroke="url(#tred)" stroke-width="5" stroke-linecap="round"/>
   </g>
 </svg>`;
+}
+
+/** 盗まれそうな品の絵(id: 0=サファイア 1=懐中時計 2=肖像画 3=黄金の仮面) */
+export function treasureSvg(id: number, size = 28): string {
+  const url = imageUrl(`treasure-${id}`);
+  if (url) return `<img class="treasure-svg" src="${url}" width="${size}" height="${size}" alt=""/>`;
+  const art = [
+    // 青い涙のサファイア(しずく形の宝石と台座の鎖)
+    `<path d="M24 6 C30 16 38 24 38 32 A14 14 0 0 1 10 32 C10 24 18 16 24 6 Z" fill="#3a7bd5" stroke="#d9b45a" stroke-width="2"/>
+     <path d="M24 10 L18 30 L24 42 L30 30 Z" fill="#9cc4ff" opacity="0.5"/><path d="M16 22 Q24 26 32 22" stroke="#cfe2ff" fill="none" opacity="0.7"/>`,
+    // 月影の懐中時計
+    `<circle cx="24" cy="27" r="16" fill="#d9b45a" stroke="#8a6a26" stroke-width="2"/><circle cx="24" cy="27" r="12" fill="#efe4c9"/>
+     <rect x="21" y="5" width="6" height="6" rx="2" fill="#d9b45a"/><path d="M24 27 L24 19 M24 27 L30 30" stroke="#2b2028" stroke-width="2" stroke-linecap="round"/>
+     <path d="M30 18 A7 7 0 1 0 33 28 A5.5 5.5 0 1 1 30 18 Z" fill="#7d8fc8" opacity="0.6"/>`,
+    // 女王の肖像画
+    `<rect x="8" y="6" width="32" height="38" fill="#3a0e1c" stroke="#d9b45a" stroke-width="3"/>
+     <ellipse cx="24" cy="21" rx="6" ry="7" fill="#0b0a10"/><path d="M12 42 Q24 22 36 42 Z" fill="#0b0a10"/><path d="M18 14 L20 10 L22 13 L24 9 L26 13 L28 10 L30 14 Z" fill="#e0b23c"/>`,
+    // 黄金の仮面
+    `<path d="M4 20 C12 10 20 12 24 18 C28 12 36 10 44 20 C42 30 34 36 26 30 Q24 28 22 30 C14 36 6 30 4 20 Z" fill="#e0b23c" stroke="#8a6a26" stroke-width="1.5"/>
+     <ellipse cx="15" cy="21" rx="5" ry="3" fill="#0b0a10"/><ellipse cx="33" cy="21" rx="5" ry="3" fill="#0b0a10"/><path d="M40 16 C44 6 46 4 48 2 C46 10 44 14 42 18 Z" fill="#b3243f"/>`,
+  ][id % 4];
+  return `<svg class="treasure-svg" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">${art}</svg>`;
 }

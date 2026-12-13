@@ -9,6 +9,7 @@ import {
   type Clue,
   type FinaleResult,
   type Guest,
+  type MinigameKind,
   type Phase,
   type PlayerInfo,
   type Puzzle,
@@ -16,7 +17,8 @@ import {
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
-import { guestSvg, titleArtSvg } from "./art";
+import { guestSvg, titleArtSvg, treasureSvg } from "./art";
+import { type Room, roomBg } from "./rooms";
 import { loadAssets } from "./assets";
 import { isMuted, setMuted, sfx } from "./sfx";
 import { el, esc } from "./dom";
@@ -73,6 +75,53 @@ const state: State = {
 
 const app = document.getElementById("app")!;
 let screenKey = "";
+
+// ---------------- 館の背景 ----------------
+
+const bgLayer = document.createElement("div");
+bgLayer.id = "bg";
+document.body.prepend(bgLayer);
+let currentRoom: Room | null = null;
+
+const MINIGAME_ROOM: Record<MinigameKind, Room> = {
+  testimony: "ballroom",
+  fingerprint: "study",
+  cipher: "library",
+  camera: "monitor",
+  safe: "vault",
+  footprints: "garden",
+};
+
+function roomFor(): Room {
+  if (!(state.conn && state.code)) return "hall";
+  const p = state.phase;
+  switch (p.kind) {
+    case "lobby":
+      return "hall";
+    case "intro":
+    case "finale":
+      return "ballroom";
+    case "minigame":
+      return MINIGAME_ROOM[p.game];
+    case "roundResult":
+      return currentRoom ?? "study";
+    case "accusation":
+      return "staircase";
+  }
+}
+
+function updateBackground() {
+  const room = roomFor();
+  if (room === currentRoom) return;
+  currentRoom = room;
+  const layer = document.createElement("div");
+  layer.className = "bg-room";
+  layer.innerHTML = roomBg(room);
+  bgLayer.append(layer);
+  // 古い背景は新しい背景が出きってから消す
+  const old = [...bgLayer.children].slice(0, -1);
+  setTimeout(() => old.forEach((o) => o.remove()), 900);
+}
 let minigame: MinigameView | null = null;
 
 function me(): PlayerInfo | undefined {
@@ -141,6 +190,7 @@ function render() {
           ? `finale-${state.finale ? 1 : 0}`
           : state.phase.kind;
 
+  updateBackground();
   if (key !== screenKey) {
     screenKey = key;
     minigame = null;
@@ -317,7 +367,7 @@ function renderNotebook() {
         : state.clues.map((c) => `<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${esc(c.text)}</li>`).join("")
     }</ol>
     <h4>盗まれそうな品</h4>
-    <ul class="nb-treasures">${state.treasures.map((t) => `<li>${esc(t.name)}</li>`).join("")}</ul>`;
+    <ul class="nb-treasures">${state.treasures.map((t) => `<li>${treasureSvg(t.id, 22)}<span>${esc(t.name)}</span></li>`).join("")}</ul>`;
   const grid = nb.querySelector(".nb-guests")!;
   for (const g of state.guests) {
     const b = el(`<button class="nb-guest ${state.crossed.has(g.id) ? "crossed" : ""}" title="${esc(traitText(g))}">
@@ -631,7 +681,7 @@ function accusationScreen(): HTMLElement {
   }
   const tWrap = root.querySelector(".accuse-treasures")!;
   for (const t of state.treasures) {
-    const b = el(`<button class="accuse-treasure">${esc(t.name)}</button>`);
+    const b = el(`<button class="accuse-treasure">${treasureSvg(t.id, 30)}<span>${esc(t.name)}</span></button>`);
     b.addEventListener("click", () => {
       tWrap.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
       b.classList.add("selected");
@@ -711,7 +761,7 @@ function finaleScreen(): HTMLElement {
   const root = el(`<div class="finale">
     ${ornateTitle("UNMASKED", "仮面の下の素顔")}
     <div class="reveal"><div class="culprit-art">${guestSvg(culprit, 130)}</div><div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
-      <p>盗まれたのは「${esc(treasure.name)}」</p></div></div>
+      <p class="stolen">${treasureSvg(treasure.id, 40)}盗まれたのは「${esc(treasure.name)}」</p></div></div>
     <table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
     <h3>最終得点</h3>
     <ol class="final-scores">${f.finalScores.map((s) => `<li>${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>
