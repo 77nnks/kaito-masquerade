@@ -121,12 +121,12 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
   const culprit = c.guests[c.culpritId];
 
   if (kind === "decisive") {
-    // 犯人が持たない特徴のうち、まだ消していない候補を3～4人消せるものを選ぶ(なければ一番近いもの)
+    // 犯人が持たない特徴のうち、まだ消していない候補を2～3人消せるものを選ぶ(なければ一番多く消せるもの)
     const options = allTraits()
       .filter((t) => !hasTrait(culprit, t))
       .map((t) => ({ t, elim: remainingInnocents.filter((g) => hasTrait(g, t)) }))
       .filter((o) => o.elim.length > 0);
-    const ideal = options.filter((o) => o.elim.length >= 3 && o.elim.length <= 4);
+    const ideal = options.filter((o) => o.elim.length >= 2 && o.elim.length <= 3);
     const pool = ideal.length > 0 ? ideal : options.sort((a, b) => b.elim.length - a.elim.length).slice(0, 1);
     const lines: string[] = [];
     if (pool.length > 0) {

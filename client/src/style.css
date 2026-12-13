@@ -118,3 +118,37 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .winner { font-size: 1.6em; color: var(--gold); }
 .finale-actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
 .ready-bar { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+
+/* 防犯カメラ */
+.cctv { background: radial-gradient(ellipse at center, #9aa89c 0%, #5f6d62 100%); border: 2px solid #3d4a40; border-radius: 6px; padding: 10px; margin-bottom: 12px; min-height: 190px; }
+.cctv-label { color: #b01818; font-family: monospace; margin-bottom: 8px; }
+.cctv-scene { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.cctv-spot { margin: 0; text-align: center; color: #10140f; font-size: 0.85em; }
+.cctv-noise { color: #1d241e; text-align: center; padding: 70px 0; font-family: monospace; }
+.camera-form fieldset { border: 1px solid #3a3260; border-radius: 6px; margin-bottom: 10px; }
+.camera-form legend { color: var(--gold); }
+.choice { display: inline-flex; align-items: center; gap: 4px; margin: 4px 14px 4px 0; cursor: pointer; }
+
+/* 金庫 */
+.safe { display: flex; gap: 32px; align-items: center; justify-content: center; }
+.safe .dial { cursor: grab; touch-action: none; user-select: none; }
+.safe-side { display: flex; flex-direction: column; gap: 10px; min-width: 220px; }
+.safe-now b { font-size: 1.6em; color: var(--gold); font-variant-numeric: tabular-nums; }
+.gauge { height: 18px; background: #0e0c1b; border: 1px solid #4a4170; border-radius: 9px; overflow: hidden; }
+.gauge-bar { height: 100%; background: linear-gradient(90deg, #4a4170, #b89be0); transition: width 0.08s; }
+.gauge-bar.strong { background: linear-gradient(90deg, #b8862a, #f5d36b); }
+.safe-slots { display: flex; gap: 8px; }
+.safe-slots span { width: 48px; text-align: center; padding: 6px; border: 1px solid #4a4170; border-radius: 6px; font-size: 1.2em; }
+.safe-slots span.active { border-color: var(--gold); }
+.safe.opened .dial circle:first-child { stroke: var(--ok); }
+
+/* 足跡 */
+.mansion { text-align: center; }
+.mansion svg { max-width: 100%; height: auto; }
+.mansion .room rect { fill: #efe7d6; stroke: #8a7f6a; stroke-width: 1.5; cursor: pointer; }
+.mansion .room text { font-size: 11px; fill: #2b2230; pointer-events: none; }
+.mansion .room.crime rect { fill: #f3c9cf; stroke: var(--red); }
+.mansion .room:hover rect { stroke: var(--gold); stroke-width: 3; }
+.mansion .room.ruled-out rect { fill: #9a9388; }
+.mansion .room.picked rect { stroke: var(--ok); stroke-width: 4; }
+.mansion .marks g { stroke: #2b2230; stroke-width: 0.6; }

@@ -12,8 +12,16 @@ import type {
   ServerMsg,
 } from "../../../shared/src/protocol";
 import { type CaseFile, type Knowledge, generateCase, makeClue, newKnowledge } from "./case";
-import { checkAnswer, generateCipher, generateFingerprint, generateTestimony } from "./minigames";
-import type { Rng } from "./rng";
+import {
+  checkAnswer,
+  generateCamera,
+  generateCipher,
+  generateFingerprint,
+  generateFootprints,
+  generateSafe,
+  generateTestimony,
+} from "./minigames";
+import { type Rng, shuffle } from "./rng";
 
 export interface GameIO {
   send(playerId: string, msg: ServerMsg): void;
@@ -40,7 +48,8 @@ export const DEFAULT_TIMINGS: Timings = {
 };
 
 export const MAX_PLAYERS = 4;
-export const ROUNDS: MinigameKind[] = ["testimony", "fingerprint", "cipher"];
+export const ALL_MINIGAMES: MinigameKind[] = ["testimony", "fingerprint", "cipher", "camera", "safe", "footprints"];
+export const ROUNDS_PER_GAME = 4; // 6本の中から毎回ちがう4本を選ぶ
 const RANK_POINTS = [3, 2, 1, 0]; // ミニゲームの順位点(仮)
 const SCORE_CULPRIT = 10;
 const SCORE_TREASURE = 5;
@@ -73,6 +82,7 @@ export class Game {
   private cancelTimer: (() => void) | null = null;
   private pendingNext: (() => void) | null = null;
   private ready = new Set<string>();
+  private rounds: MinigameKind[] = [];
 
   constructor(
     readonly roomCode: string,
@@ -187,6 +197,7 @@ export class Game {
 
   private startGame() {
     this.caseFile = generateCase(this.io.rng);
+    this.rounds = shuffle(this.io.rng, ALL_MINIGAMES).slice(0, ROUNDS_PER_GAME);
     for (const p of this.players.values()) {
       p.score = 0;
       p.clues = [];
@@ -200,22 +211,30 @@ export class Game {
 
   private startRound(round: number) {
     if (!this.caseFile) return;
-    const game = ROUNDS[round - 1];
+    const game = this.rounds[round - 1];
+    const rng = this.io.rng;
+    const guests = this.caseFile.guests;
     const gen =
       game === "testimony"
         ? generateTestimony(
-            this.io.rng,
-            this.caseFile.guests.map((g) => g.name),
+            rng,
+            guests.map((g) => g.name),
           )
         : game === "fingerprint"
-          ? generateFingerprint(this.io.rng)
-          : generateCipher(this.io.rng);
+          ? generateFingerprint(rng)
+          : game === "cipher"
+            ? generateCipher(rng)
+            : game === "camera"
+              ? generateCamera(rng, guests)
+              : game === "safe"
+                ? generateSafe(rng)
+                : generateFootprints(rng);
     this.puzzle = gen.puzzle;
     this.answer = gen.answer;
     this.submissions.clear();
     const endsAt = this.io.now() + this.timings.minigameMs;
     this.setPhase(
-      { kind: "minigame", round, totalRounds: ROUNDS.length, game, endsAt },
+      { kind: "minigame", round, totalRounds: this.rounds.length, game, endsAt },
       this.timings.minigameMs,
       () => this.endRound(),
     );
@@ -292,8 +311,8 @@ export class Game {
     this.puzzle = null;
     this.answer = null;
     const endsAt = this.io.now() + this.timings.roundResultMs;
-    const next = round < ROUNDS.length ? () => this.startRound(round + 1) : () => this.startAccusation();
-    this.setPhase({ kind: "roundResult", round, totalRounds: ROUNDS.length, endsAt }, this.timings.roundResultMs, next);
+    const next = round < this.rounds.length ? () => this.startRound(round + 1) : () => this.startAccusation();
+    this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt }, this.timings.roundResultMs, next);
   }
 
   private startAccusation() {

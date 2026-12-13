@@ -1,5 +1,16 @@
 // ミニゲームの問題生成。正解はサーバー側にだけ残す。
-import type { CipherPuzzle, FingerprintParams, FingerprintPuzzle, TestimonyPuzzle } from "../../../shared/src/protocol";
+import {
+  type CameraPuzzle,
+  type CipherPuzzle,
+  type FingerprintParams,
+  type FingerprintPuzzle,
+  type FootprintsPuzzle,
+  type Guest,
+  MASK_LABEL,
+  type SafePuzzle,
+  type ShoeKind,
+  type TestimonyPuzzle,
+} from "../../../shared/src/protocol";
 import { type Rng, pick, randInt, shuffle } from "./rng";
 
 export interface Generated<P> {
@@ -229,6 +240,144 @@ export function generateCipher(rng: Rng): Generated<CipherPuzzle> {
     },
     answer: word,
   };
+}
+
+// ---------------- 防犯カメラの記憶 ----------------
+
+const CAMERA_SPOTS = ["柱時計の前", "大階段", "暖炉のそば", "窓辺", "ピアノの横", "扉の前"];
+const CAMERA_ITEMS = ["グラス", "扇子", "花束", "手紙", "ステッキ", "懐中時計"];
+
+/** 正解を含む4択を作り、[選択肢, 正解の番号] を返す */
+function fourChoices(rng: Rng, correct: string, pool: string[]): [string[], number] {
+  const others = shuffle(
+    rng,
+    [...new Set(pool)].filter((x) => x !== correct),
+  ).slice(0, 3);
+  const options = shuffle(rng, [correct, ...others]);
+  return [options, options.indexOf(correct)];
+}
+
+export function generateCamera(rng: Rng, guests: Guest[]): Generated<CameraPuzzle> {
+  const spots = shuffle(rng, CAMERA_SPOTS).slice(0, 5);
+  const people = shuffle(rng, guests).slice(0, 5);
+  const items = shuffle(rng, CAMERA_ITEMS).slice(0, 5);
+  const scene = spots.map((spot, i) => ({ spot, guestId: people[i].id, item: items[i] }));
+  const allNames = guests.map((g) => g.name);
+
+  // 質問の型を2つ選ぶ(同じ型は使わない)
+  const kinds = shuffle(rng, ["who", "item", "mask"] as const).slice(0, 2);
+  const used = new Set<number>();
+  const questions: CameraPuzzle["questions"] = [];
+  const answers: number[] = [];
+  for (const kind of kinds) {
+    const idx = pick(
+      rng,
+      scene.map((_, i) => i).filter((i) => !used.has(i)),
+    );
+    used.add(idx);
+    const row = scene[idx];
+    const g = guests.find((x) => x.id === row.guestId)!;
+    let text: string;
+    let opt: [string[], number];
+    if (kind === "who") {
+      text = `${row.spot}にいたのは誰?`;
+      // 映っていた人を優先して紛らわしくする
+      opt = fourChoices(rng, g.name, [...people.map((p) => p.name), ...allNames]);
+    } else if (kind === "item") {
+      text = `${g.name}が持っていた物は?`;
+      opt = fourChoices(rng, row.item, [...items, ...CAMERA_ITEMS]);
+    } else {
+      text = `${row.item}を持っていた人物の仮面の色は?`;
+      opt = fourChoices(rng, MASK_LABEL[g.mask], Object.values(MASK_LABEL));
+    }
+    questions.push({ text, options: opt[0] });
+    answers.push(opt[1]);
+  }
+  return { puzzle: { kind: "camera", scene, viewMs: 8000, questions }, answer: answers.join("-") };
+}
+
+// ---------------- 金庫破り ----------------
+
+const DIAL = 40;
+
+export function generateSafe(rng: Rng): Generated<SafePuzzle> {
+  const combo: number[] = [];
+  while (combo.length < 3) {
+    const n = randInt(rng, 0, DIAL - 1);
+    if (!combo.includes(n)) combo.push(n);
+  }
+  const dist = (a: number, b: number) => Math.min(Math.abs(a - b), DIAL - Math.abs(a - b));
+  const feel = combo.map((target) => {
+    // 本物の山(1.0)と、少し低いにせの山(0.65～0.75)を置く
+    let decoy = target;
+    while (dist(decoy, target) < 8) decoy = randInt(rng, 0, DIAL - 1);
+    const decoyPeak = 0.65 + rng() * 0.1;
+    return Array.from({ length: DIAL }, (_, n) => {
+      const real = [1, 0.55, 0.25][dist(n, target)] ?? 0;
+      const fake = ([1, 0.5, 0.2][dist(n, decoy)] ?? 0) * decoyPeak;
+      const noise = 0.04 + rng() * 0.12;
+      return Math.round(Math.max(real, fake, noise) * 100) / 100;
+    });
+  });
+  return { puzzle: { kind: "safe", dialSize: DIAL, feel }, answer: combo.join("-") };
+}
+
+// ---------------- 足跡をたどれ ----------------
+
+const MANSION_ROOMS = ["大広間", "図書室", "温室", "食堂", "書斎", "遊戯室", "音楽室", "厨房", "画廊", "寝室", "書庫", "礼拝堂"];
+const SHOES: ShoeKind[] = ["pointed", "heel", "boot", "slipper"];
+
+export function generateFootprints(rng: Rng): Generated<FootprintsPuzzle> {
+  const cols = 4;
+  const rows = 3;
+  const n = cols * rows;
+  const neighbors = (r: number) => {
+    const x = r % cols;
+    const y = Math.floor(r / cols);
+    const out: number[] = [];
+    if (x > 0) out.push(r - 1);
+    if (x < cols - 1) out.push(r + 1);
+    if (y > 0) out.push(r - cols);
+    if (y < rows - 1) out.push(r + cols);
+    return out;
+  };
+  // 同じ部屋を2度通らない道
+  const walk = (start: number, len: number): number[] => {
+    const path = [start];
+    while (path.length <= len) {
+      const next = neighbors(path[path.length - 1]).filter((r) => !path.includes(r));
+      if (next.length === 0) break;
+      path.push(pick(rng, next));
+    }
+    return path;
+  };
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const crimeRoom = randInt(rng, 0, n - 1);
+    const path = walk(crimeRoom, randInt(rng, 5, 7));
+    if (path.length < 6) continue;
+    const [thiefShoe, ...otherShoes] = shuffle(rng, SHOES);
+    const trails: FootprintsPuzzle["trails"] = [];
+    for (let i = 0; i + 1 < path.length; i++) trails.push({ from: path[i], to: path[i + 1], shoe: thiefShoe });
+    // 召使いたちの足跡(別の靴)を重ねて紛らわしくする
+    for (const shoe of otherShoes) {
+      const p = walk(randInt(rng, 0, n - 1), randInt(rng, 3, 5));
+      for (let i = 0; i + 1 < p.length; i++) trails.push({ from: p[i], to: p[i + 1], shoe });
+    }
+    return {
+      puzzle: {
+        kind: "footprints",
+        cols,
+        rows,
+        rooms: shuffle(rng, MANSION_ROOMS),
+        crimeRoom,
+        thiefShoe,
+        trails: shuffle(rng, trails),
+      },
+      answer: path[path.length - 1],
+    };
+  }
+  throw new Error("足跡の問題を作れませんでした");
 }
 
 export function checkAnswer(expected: number | string, given: number | string): boolean {

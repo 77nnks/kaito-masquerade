@@ -308,7 +308,7 @@ function mountStage(stage: HTMLElement) {
       const area = el(`<div class="mg-area mg-${p.game}"></div>`);
       stage.append(area);
       if (state.puzzle && state.puzzle.round === p.round) {
-        minigame = mountMinigame(area, state.puzzle.puzzle, (answer, elapsedMs) =>
+        minigame = mountMinigame(area, state.puzzle.puzzle, state.guests, (answer, elapsedMs) =>
           state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
         );
       } else {

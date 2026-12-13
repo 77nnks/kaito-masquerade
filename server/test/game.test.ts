@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
 import { generateCase, makeClue, newKnowledge } from "../src/game/case";
 import { Game, type Timings } from "../src/game/game";
-import { _factsConsistent, _violates, checkAnswer, claimsConflict, generateCipher, generateFingerprint, generateTestimony } from "../src/game/minigames";
+import {
+  _factsConsistent,
+  _violates,
+  checkAnswer,
+  claimsConflict,
+  generateCamera,
+  generateCipher,
+  generateFingerprint,
+  generateFootprints,
+  generateSafe,
+  generateTestimony,
+} from "../src/game/minigames";
+import { MASK_LABEL } from "../../shared/src/protocol";
 import { seededRng } from "../src/game/rng";
 
 describe("事件の生成", () => {
@@ -42,8 +54,8 @@ describe("事件の生成", () => {
   });
 });
 
-describe("手がかりのバランス(3ラウンド)", () => {
-  // 調整の目安: 全勝ならほぼ絞り込める、1勝なら2～3人、全敗なら運まかせ
+describe("手がかりのバランス(4ラウンド)", () => {
+  // 調整の目安: 3勝ならほぼ絞り込める、1勝なら2～3人、全敗なら運まかせ
   const run = (kinds: ("decisive" | "witness")[]) => {
     let left = 0;
     let solved = 0;
@@ -58,13 +70,18 @@ describe("手がかりのバランス(3ラウンド)", () => {
     }
     return { left: left / N, solvedRate: solved / N };
   };
-  it("全勝は8割ほど1人に絞れる", () => expect(run(["decisive", "decisive", "decisive"]).solvedRate).toBeGreaterThan(0.75));
-  it("1勝2敗は2～3人残る", () => {
-    const r = run(["decisive", "witness", "witness"]);
+  it("3勝すれば9割以上1人に絞れる", () => expect(run(["decisive", "decisive", "decisive", "witness"]).solvedRate).toBeGreaterThan(0.9));
+  it("2勝なら半分以上絞れる", () => {
+    const r = run(["decisive", "decisive", "witness", "witness"]).solvedRate;
+    expect(r).toBeGreaterThan(0.5);
+    expect(r).toBeLessThan(0.85);
+  });
+  it("1勝は2～3人残る", () => {
+    const r = run(["decisive", "witness", "witness", "witness"]);
     expect(r.left).toBeGreaterThan(2);
     expect(r.left).toBeLessThan(3.2);
   });
-  it("全敗は4人以上残る", () => expect(run(["witness", "witness", "witness"]).left).toBeGreaterThanOrEqual(4));
+  it("全敗は4人残る", () => expect(run(["witness", "witness", "witness", "witness"]).left).toBeGreaterThanOrEqual(4));
 });
 
 describe("ミニゲームの問題", () => {
@@ -102,6 +119,68 @@ describe("ミニゲームの問題", () => {
       expect(puzzle.encoded.map((x) => map.get(x)).join("")).toBe(answer);
       expect(new Set(puzzle.table.map((r) => r.symbol)).size).toBe(puzzle.table.length);
       expect(checkAnswer(answer, ` ${String(answer).toLowerCase()} `)).toBe(true);
+    }
+  });
+});
+
+describe("追加のミニゲーム", () => {
+  it("防犯カメラ: 正解の選択肢が映像の内容と一致する", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const guests = generateCase(rng).guests;
+      const { puzzle, answer } = generateCamera(rng, guests);
+      expect(puzzle.scene).toHaveLength(5);
+      const picks = String(answer).split("-").map(Number);
+      expect(picks).toHaveLength(2);
+      puzzle.questions.forEach((q, i) => {
+        expect(q.options).toHaveLength(4);
+        expect(new Set(q.options).size).toBe(4);
+        const chosen = q.options[picks[i]];
+        const spot = q.text.match(/^(.+)にいたのは誰\?$/);
+        const holder = q.text.match(/^(.+)が持っていた物は\?$/);
+        const mask = q.text.match(/^(.+)を持っていた人物の仮面の色は\?$/);
+        if (spot) {
+          const row = puzzle.scene.find((r) => r.spot === spot[1])!;
+          expect(guests[row.guestId].name).toBe(chosen);
+        } else if (holder) {
+          const g = guests.find((x) => x.name === holder[1])!;
+          expect(puzzle.scene.find((r) => r.guestId === g.id)!.item).toBe(chosen);
+        } else {
+          const row = puzzle.scene.find((r) => r.item === mask![1])!;
+          expect(MASK_LABEL[guests[row.guestId].mask]).toBe(chosen);
+        }
+      });
+    }
+  });
+
+  it("金庫破り: 手応えが一番強い目盛りが正解の数字", () => {
+    for (let s = 0; s < 200; s++) {
+      const { puzzle, answer } = generateSafe(seededRng(s));
+      const combo = String(answer).split("-").map(Number);
+      puzzle.feel.forEach((row, i) => {
+        expect(row).toHaveLength(puzzle.dialSize);
+        expect(row[combo[i]]).toBe(1);
+        expect(row.filter((v) => v === 1)).toHaveLength(1);
+      });
+    }
+  });
+
+  it("足跡をたどれ: 現場から怪盗の靴跡を一本道でたどると正解の部屋に着く", () => {
+    for (let s = 0; s < 200; s++) {
+      const { puzzle, answer } = generateFootprints(seededRng(s));
+      const thief = puzzle.trails.filter((t) => t.shoe === puzzle.thiefShoe);
+      let room = puzzle.crimeRoom;
+      const seen = new Set([room]);
+      for (;;) {
+        const out = thief.filter((t) => t.from === room);
+        expect(out.length).toBeLessThanOrEqual(1);
+        if (out.length === 0) break;
+        room = out[0].to;
+        expect(seen.has(room)).toBe(false);
+        seen.add(room);
+      }
+      expect(room).toBe(answer);
+      expect(seen.size).toBeGreaterThanOrEqual(6);
     }
   });
 });
@@ -160,7 +239,7 @@ describe("ゲームの進行", () => {
     expect(JSON.stringify(last(a, "room"))).not.toContain("culprit");
 
     advance(); // intro → round 1
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= 4; round++) {
       expect(game._debug.phase).toMatchObject({ kind: "minigame", round });
       const answer = game._debug.answer!;
       expect(last(a, "puzzle")?.round).toBe(round);
@@ -190,8 +269,8 @@ describe("ゲームの進行", () => {
     expect(fin.culpritId).toBe(culprit);
     const scoreA = fin.finalScores.find((s) => s.name === "のん")!.score;
     const scoreB = fin.finalScores.find((s) => s.name === "友達")!.score;
-    expect(scoreA).toBe(2 * 3 + 15); // 順位点2点×3 + 犯人10 + 盗品5
-    expect(scoreB).toBe(3 * 3 + 5);
+    expect(scoreA).toBe(2 * 4 + 15); // 順位点2点×4 + 犯人10 + 盗品5
+    expect(scoreB).toBe(3 * 4 + 5);
 
     game.handle(a, { t: "rematch" });
     expect(game._debug.phase.kind).toBe("lobby");

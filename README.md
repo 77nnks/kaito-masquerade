@@ -15,12 +15,12 @@ server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
   src/game/game.ts       1部屋分の進行(ロビー→開幕→捜査×3→告発→結末)
   src/game/case.ts       招待客・犯人・盗品の生成と手がかり作成
-  src/game/minigames.ts  ミニゲーム3本の問題生成
+  src/game/minigames.ts  ミニゲーム6種類の問題生成
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
 client/                  Tauri アプリ
   src/main.ts            画面の切り替えと各画面
-  src/minigames.ts       証言の食い違い / 指紋照合 / 暗号解読
+  src/minigames.ts       証言の食い違い / 指紋照合 / 暗号解読 / 防犯カメラの記憶 / 金庫破り / 足跡をたどれ
   src/art.ts             招待客のシルエットと指紋のSVG
   src-tauri/             Rust 側(ウィンドウを開くだけ)
 ```
@@ -62,8 +62,8 @@ npm run typecheck
 
 ## 試作の範囲と今後
 
-試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム3本と順位に応じた手がかり配布、告発と得点発表、切断時の再接続。
+試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム6種類(毎回4本を選んで4ラウンド)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む。
 
-まだないもの: 情報交換フェーズ、早期告発、1人モード専用の事件ファイル、内通者モード、音、残りのミニゲーム(防犯カメラの記憶・金庫破り・足跡をたどれ)。
+まだないもの: 情報交換フェーズ、早期告発、1人モード専用の事件ファイル、内通者モード、音。
 
 時間や得点の数字は `server/src/game/game.ts` の `DEFAULT_TIMINGS` などにまとめてあり、試作で調整する前提の仮の値です。

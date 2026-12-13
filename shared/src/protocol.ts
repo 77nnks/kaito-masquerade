@@ -28,7 +28,7 @@ export interface Clue {
   round: number;
 }
 
-export type MinigameKind = "testimony" | "fingerprint" | "cipher";
+export type MinigameKind = "testimony" | "fingerprint" | "cipher" | "camera" | "safe" | "footprints";
 
 // --- ミニゲームの問題(正解は含まない) ---
 
@@ -60,7 +60,36 @@ export interface CipherPuzzle {
   hint: string;
 }
 
-export type Puzzle = TestimonyPuzzle | FingerprintPuzzle | CipherPuzzle;
+// 防犯カメラの記憶: 映像を viewMs だけ見せてから、2つの質問に答える。答えは "1-3" のように選んだ番号をつなげる
+export interface CameraPuzzle {
+  kind: "camera";
+  scene: { spot: string; guestId: number; item: string }[];
+  viewMs: number;
+  questions: { text: string; options: string[] }[];
+}
+
+// 金庫破り: 3つの数字。feel[桁][目盛り] が手応えの強さ(0～1)。
+// 手応えの山から答えを探すゲームなので、この値は答えの手がかりを含む(身内用なので許容)
+export interface SafePuzzle {
+  kind: "safe";
+  dialSize: number;
+  feel: number[][];
+}
+
+export type ShoeKind = "pointed" | "heel" | "boot" | "slipper";
+
+// 足跡をたどれ: 現場の部屋から怪盗の靴跡を順にたどり、最後にたどり着いた部屋を選ぶ
+export interface FootprintsPuzzle {
+  kind: "footprints";
+  cols: number;
+  rows: number;
+  rooms: string[];
+  crimeRoom: number;
+  thiefShoe: ShoeKind;
+  trails: { from: number; to: number; shoe: ShoeKind }[];
+}
+
+export type Puzzle = TestimonyPuzzle | FingerprintPuzzle | CipherPuzzle | CameraPuzzle | SafePuzzle | FootprintsPuzzle;
 
 // --- ロビー・進行 ---
 
@@ -127,6 +156,16 @@ export const MINIGAME_LABEL: Record<MinigameKind, string> = {
   testimony: "証言の食い違い",
   fingerprint: "指紋照合",
   cipher: "暗号解読",
+  camera: "防犯カメラの記憶",
+  safe: "金庫破り",
+  footprints: "足跡をたどれ",
+};
+
+export const SHOE_LABEL: Record<ShoeKind, string> = {
+  pointed: "先の尖った革靴",
+  heel: "ハイヒール",
+  boot: "長靴",
+  slipper: "室内履き",
 };
 
 export const CLUE_LABEL: Record<ClueKind, string> = {

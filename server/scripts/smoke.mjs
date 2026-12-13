@@ -11,6 +11,18 @@ function solve(puzzle, tried) {
     const key = JSON.stringify(puzzle.target);
     return puzzle.candidates.findIndex((c) => JSON.stringify(c) === key);
   }
+  if (puzzle.kind === "safe") {
+    return puzzle.feel.map((row) => row.indexOf(Math.max(...row))).join("-");
+  }
+  if (puzzle.kind === "footprints") {
+    let room = puzzle.crimeRoom;
+    for (;;) {
+      const next = puzzle.trails.find((t) => t.shoe === puzzle.thiefShoe && t.from === room);
+      if (!next) return room;
+      room = next.to;
+    }
+  }
+  if (puzzle.kind === "camera") return `${Math.floor(tried / 4)}-${tried % 4}`; // 総当たり
   return tried; // 証言は総当たり
 }
 
