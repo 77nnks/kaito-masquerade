@@ -37,9 +37,34 @@ describe("事件の生成", () => {
       const k = newKnowledge();
       makeClue(rng, c, k, "decisive", 1);
       expect(k.eliminatedGuests.size).toBeGreaterThanOrEqual(1);
-      expect(k.eliminatedGuests.size).toBeLessThanOrEqual(4); // 2～3人を狙うが、組み合わせ次第で4人になることがある
+      expect(k.eliminatedGuests.size).toBeLessThanOrEqual(7); // 3～4人を狙う。組み合わせ次第でずれる
     }
   });
+});
+
+describe("手がかりのバランス(3ラウンド)", () => {
+  // 調整の目安: 全勝ならほぼ絞り込める、1勝なら2～3人、全敗なら運まかせ
+  const run = (kinds: ("decisive" | "witness")[]) => {
+    let left = 0;
+    let solved = 0;
+    const N = 1000;
+    for (let s = 0; s < N; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      kinds.forEach((kd, i) => makeClue(rng, c, k, kd, i + 1));
+      left += 8 - k.eliminatedGuests.size;
+      if (k.eliminatedGuests.size === 7) solved++;
+    }
+    return { left: left / N, solvedRate: solved / N };
+  };
+  it("全勝は8割ほど1人に絞れる", () => expect(run(["decisive", "decisive", "decisive"]).solvedRate).toBeGreaterThan(0.75));
+  it("1勝2敗は2～3人残る", () => {
+    const r = run(["decisive", "witness", "witness"]);
+    expect(r.left).toBeGreaterThan(2);
+    expect(r.left).toBeLessThan(3.2);
+  });
+  it("全敗は4人以上残る", () => expect(run(["witness", "witness", "witness"]).left).toBeGreaterThanOrEqual(4));
 });
 
 describe("ミニゲームの問題", () => {
@@ -198,6 +223,28 @@ describe("ゲームの進行", () => {
     expect(game.join("A", a)).toBe(a);
     game.resendState(a);
     expect(last(a, "room")?.players.find((p) => p.id === a)?.connected).toBe(true);
+  });
+
+  it("全員が準備OKなら開幕と捜査結果を待たずに進む", () => {
+    const { game, last } = setup({ introMs: 30_000, roundResultMs: 30_000 });
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "start" });
+    game.handle(a, { t: "ready" });
+    expect(game._debug.phase.kind).toBe("intro");
+    expect(last(b, "room")?.readyIds).toEqual([a]);
+    game.handle(b, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", round: 1 });
+    const answer = game._debug.answer!;
+    game.handle(a, { t: "answer", round: 1, answer, elapsedMs: 1000 });
+    game.handle(b, { t: "answer", round: 1, answer, elapsedMs: 2000 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    game.handle(a, { t: "ready" });
+    game.handle(b, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", round: 2 });
+    // ミニゲーム中の準備OKは無視される
+    game.handle(a, { t: "ready" });
+    expect(last(a, "room")?.readyIds).toEqual([]);
   });
 
   it("5人目は入れない", () => {

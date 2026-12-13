@@ -32,9 +32,9 @@ export interface Timings {
 }
 
 export const DEFAULT_TIMINGS: Timings = {
-  introMs: 20_000,
+  introMs: 30_000,
   minigameMs: 90_000,
-  roundResultMs: 15_000,
+  roundResultMs: 30_000, // 手がかりを教え合う時間。全員が準備OKなら早めに進む
   accusationMs: 90_000,
   wrongPenaltyMs: 5_000,
 };
@@ -71,6 +71,8 @@ export class Game {
   private accusations = new Map<string, { guestId: number; treasureId: number }>();
   private lastFinale: FinaleResult | null = null;
   private cancelTimer: (() => void) | null = null;
+  private pendingNext: (() => void) | null = null;
+  private ready = new Set<string>();
 
   constructor(
     readonly roomCode: string,
@@ -160,6 +162,12 @@ export class Game {
         this.broadcastRoom();
         this.checkEarlyEnd();
         break;
+      case "ready":
+        if (this.phase.kind !== "intro" && this.phase.kind !== "roundResult") return;
+        this.ready.add(p.id);
+        this.broadcastRoom();
+        this.checkEarlyEnd();
+        break;
       case "hello":
         break;
     }
@@ -171,6 +179,8 @@ export class Game {
     this.cancelTimer?.();
     this.cancelTimer = null;
     this.phase = phase;
+    this.ready.clear();
+    this.pendingNext = next;
     if (durationMs !== null && next) this.cancelTimer = this.io.setTimer(durationMs, next);
     this.broadcastRoom();
   }
@@ -238,6 +248,11 @@ export class Game {
     if (active.length === 0) return;
     if (this.phase.kind === "minigame" && active.every((p) => this.submissions.get(p.id)?.solved)) this.endRound();
     else if (this.phase.kind === "accusation" && active.every((p) => this.accusations.has(p.id))) this.finish();
+    else if (
+      (this.phase.kind === "intro" || this.phase.kind === "roundResult") &&
+      active.every((p) => this.ready.has(p.id))
+    )
+      this.pendingNext?.();
   }
 
   private endRound() {
@@ -333,6 +348,7 @@ export class Game {
       guests: this.caseFile?.guests ?? [],
       treasures: this.caseFile?.treasures ?? [],
       accusedIds: [...this.accusations.keys()],
+      readyIds: [...this.ready],
       serverTime: this.io.now(),
     };
     for (const p of this.players.values()) if (p.connected) this.io.send(p.id, msg);

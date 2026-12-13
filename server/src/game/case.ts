@@ -104,6 +104,8 @@ function negativeTraitText(t: Trait): string {
   }
 }
 
+const WITNESS_COUNT = 1; // 目撃証言1回で消せる人数
+
 const ALIBI_PLACES = ["大広間でワルツを踊っていた", "温室で給仕と話し込んでいた", "食堂で乾杯の音頭をとっていた", "バルコニーで月を眺めていた"];
 
 function treasureClue(rng: Rng, c: CaseFile, k: Knowledge, round: number, kind: ClueKind): Clue | null {
@@ -119,13 +121,13 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
   const culprit = c.guests[c.culpritId];
 
   if (kind === "decisive") {
-    // 犯人が持たない特徴のうち、まだ消していない候補を2～3人消せるものを選ぶ
+    // 犯人が持たない特徴のうち、まだ消していない候補を3～4人消せるものを選ぶ(なければ一番近いもの)
     const options = allTraits()
       .filter((t) => !hasTrait(culprit, t))
       .map((t) => ({ t, elim: remainingInnocents.filter((g) => hasTrait(g, t)) }))
       .filter((o) => o.elim.length > 0);
-    const ideal = options.filter((o) => o.elim.length >= 2 && o.elim.length <= 3);
-    const pool = ideal.length > 0 ? ideal : options.sort((a, b) => Math.abs(a.elim.length - 2.5) - Math.abs(b.elim.length - 2.5)).slice(0, 1);
+    const ideal = options.filter((o) => o.elim.length >= 3 && o.elim.length <= 4);
+    const pool = ideal.length > 0 ? ideal : options.sort((a, b) => b.elim.length - a.elim.length).slice(0, 1);
     const lines: string[] = [];
     if (pool.length > 0) {
       const chosen = pick(rng, pool);
@@ -140,9 +142,10 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
 
   if (kind === "witness") {
     if (remainingInnocents.length > 0) {
-      const g = pick(rng, remainingInnocents);
-      k.eliminatedGuests.add(g.id);
-      return { kind, round, text: `事件の時刻、${g.name}は${pick(rng, ALIBI_PLACES)}(怪盗ではない)` };
+      const gs = shuffle(rng, remainingInnocents).slice(0, WITNESS_COUNT);
+      gs.forEach((g) => k.eliminatedGuests.add(g.id));
+      const who = gs.map((g) => g.name).join("と");
+      return { kind, round, text: `事件の時刻、${who}は${pick(rng, ALIBI_PLACES)}(${gs.length > 1 ? "どちらも" : ""}怪盗ではない)` };
     }
     return treasureClue(rng, c, k, round, kind) ?? { kind, round, text: "目撃者たちの話は、これまでの推理と一致している" };
   }

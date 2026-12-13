@@ -100,7 +100,7 @@ export interface FinaleResult {
 
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
-  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; serverTime: number }
+  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue }
@@ -113,6 +113,7 @@ export type ServerMsg =
 export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string }
   | { t: "start" }
+  | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
   | { t: "accuse"; guestId: number; treasureId: number }
   | { t: "rematch" };

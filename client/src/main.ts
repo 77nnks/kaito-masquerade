@@ -33,6 +33,7 @@ interface State {
   guests: Guest[];
   treasures: Treasure[];
   accusedIds: string[];
+  readyIds: string[];
   clockOffset: number; // サーバー時刻 - 手元の時刻
   puzzle: { round: number; puzzle: Puzzle } | null;
   roundResult: { round: number; ranking: RoundRanking[]; clue: Clue } | null;
@@ -52,6 +53,7 @@ const state: State = {
   guests: [],
   treasures: [],
   accusedIds: [],
+  readyIds: [],
   clockOffset: 0,
   puzzle: null,
   roundResult: null,
@@ -88,6 +90,7 @@ function onServer(msg: ServerMsg) {
       state.guests = msg.guests;
       state.treasures = msg.treasures;
       state.accusedIds = msg.accusedIds;
+      state.readyIds = msg.readyIds;
       state.clockOffset = msg.serverTime - Date.now();
       break;
     case "puzzle":
@@ -332,10 +335,22 @@ function updateStage() {
     const fresh = lobbyScreen();
     lobbyList.closest(".lobby")!.replaceWith(fresh);
   }
+  const readyBar = app.querySelector<HTMLElement>(".ready-bar");
+  if (readyBar) readyBar.replaceWith(readyBarEl());
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
   if (waiting) waiting.textContent = accuseWaitingText();
   const rematch = app.querySelector<HTMLElement>(".finale-actions");
   if (rematch) rematch.replaceWith(finaleActions());
+}
+
+function readyBarEl(): HTMLElement {
+  const mine = state.myId ? state.readyIds.includes(state.myId) : false;
+  const waiting = state.players.filter((p) => p.connected && !state.readyIds.includes(p.id)).map((p) => p.name);
+  const root = el(`<div class="ready-bar">
+    <button class="ready-btn ${mine ? "" : "primary"}" ${mine ? "disabled" : ""}>${mine ? "準備OK" : "準備OK(全員そろうと次へ)"}</button>
+    <span class="muted small">${waiting.length ? `待っています: ${waiting.map(esc).join("、")}` : "全員そろいました"}</span></div>`);
+  root.querySelector(".ready-btn")!.addEventListener("click", () => state.conn?.send({ t: "ready" }));
+  return root;
 }
 
 function lobbyScreen(): HTMLElement {
@@ -364,6 +379,7 @@ function introScreen(): HTMLElement {
       )
       .join("")}</div>
   </div>`);
+  root.insertBefore(readyBarEl(), root.querySelector(".guest-gallery"));
   return root;
 }
 
@@ -377,13 +393,15 @@ function roundResultScreen(): HTMLElement {
         <td>${x.solved ? `${(x.timeMs / 1000).toFixed(1)}秒` : "時間切れ"}</td><td>+${x.points}</td><td>${CLUE_LABEL[x.clueKind]}</td></tr>`,
     )
     .join("");
-  return el(`<div class="round-result">
+  const root = el(`<div class="round-result">
     <h2>捜査${r.round}の結果</h2>
     <table class="ranking"><thead><tr><th>順位</th><th>探偵</th><th>タイム</th><th>点</th><th>手がかり</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${esc(r.clue.text)}</p>
     ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります</p>` : ""}</div>
     <p class="muted small">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>
   </div>`);
+  root.append(readyBarEl());
+  return root;
 }
 
 function accuseWaitingText(): string {
