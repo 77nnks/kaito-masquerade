@@ -2,7 +2,10 @@
 import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
 
 const SERVER_KEY = "km.serverUrl";
-const DEFAULT_SERVER = (import.meta.env.VITE_SERVER_URL as string | undefined) ?? "http://localhost:8787";
+// 開発中は手元の wrangler dev、配布版は公開済みの中継サーバーにつなぐ
+const PUBLIC_SERVER = "https://kaito-masquerade.wanco-online.workers.dev";
+const DEFAULT_SERVER =
+  (import.meta.env.VITE_SERVER_URL as string | undefined) || (import.meta.env.DEV ? "http://localhost:8787" : PUBLIC_SERVER);
 
 export function getServerUrl(): string {
   return localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;

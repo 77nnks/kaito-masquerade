@@ -53,9 +53,9 @@ npm run typecheck
 
 ## 身内で遊ぶまで
 
-1. 中継サーバーを Cloudflare に置く: `cd server && npx wrangler login && npx wrangler deploy`
+1. 中継サーバーを Cloudflare に置く: Actions の「Deploy server」(Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要)、または `cd server && npx wrangler login && npx wrangler deploy`
    (無料プランで動くよう SQLite 版の Durable Object を使っています)
-2. 表示された `https://kaito-masquerade.<あなたのサブドメイン>.workers.dev` を、GitHub のリポジトリ変数 `SERVER_URL` に登録する
+2. 公開先は `https://kaito-masquerade.wanco-online.workers.dev`。配布版はこのURLに自動でつなぐ(`client/src/net.ts`)。変えるときはリポジトリ変数 `SERVER_URL` か、その定数を書き換える
 3. GitHub の Actions →「Build Windows zip」→「Run workflow」で zip を作り、Artifacts からダウンロードして友達に渡す
 
 サーバーURLはタイトル画面の「サーバー設定」からも変えられます。

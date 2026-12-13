@@ -27,4 +27,4 @@ jobs:
         run: |
           URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "中継サーバーのURL: $URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "このURLをリポジトリ変数 SERVER_URL に登録してから「Build Windows zip」を実行してください" >> "$GITHUB_STEP_SUMMARY"
+          echo "URLが変わった場合は client/src/net.ts の PUBLIC_SERVER も直してください" >> "$GITHUB_STEP_SUMMARY"

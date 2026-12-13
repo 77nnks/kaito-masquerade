@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "中継サーバーのURL(例: https://kaito-masquerade.xxx.workers.dev)。空ならリポジトリ変数 SERVER_URL"
+        description: "中継サーバーのURL。空なら公開済みのサーバー(kaito-masquerade.wanco-online.workers.dev)"
         required: false
 
 jobs:
