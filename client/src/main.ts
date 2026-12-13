@@ -9,7 +9,10 @@ import {
   type Clue,
   type FinaleResult,
   type Guest,
+  type Difficulty,
+  type Level,
   type MinigameKind,
+  DIFFICULTY_LABEL,
   type Phase,
   type PlayerInfo,
   type Puzzle,
@@ -42,6 +45,7 @@ interface State {
   treasures: Treasure[];
   accusedIds: string[];
   readyIds: string[];
+  difficulty: Difficulty;
   clockOffset: number; // サーバー時刻 - 手元の時刻
   puzzle: { round: number; puzzle: Puzzle } | null;
   roundResult: { round: number; ranking: RoundRanking[]; clue: Clue } | null;
@@ -64,6 +68,7 @@ const state: State = {
   treasures: [],
   accusedIds: [],
   readyIds: [],
+  difficulty: "normal",
   clockOffset: 0,
   puzzle: null,
   roundResult: null,
@@ -147,6 +152,7 @@ function onServer(msg: ServerMsg) {
       state.guests = msg.guests;
       state.treasures = msg.treasures;
       state.accusedIds = msg.accusedIds;
+      state.difficulty = msg.difficulty ?? "normal";
       state.readyIds = msg.readyIds;
       state.clockOffset = msg.serverTime - Date.now();
       break;
@@ -228,7 +234,7 @@ function phaseBanner() {
   let ja = "";
   let sub = "";
   if (p.kind === "intro") [en, ja, sub] = ["THE MASQUERADE", "舞踏会の幕が上がる", state.solo ? `事件ファイル${state.solo.id}「${state.solo.title}」` : "怪盗は招待客の中に"];
-  else if (p.kind === "minigame") [en, ja, sub] = [`INVESTIGATION ${p.round}`, `捜査 ${p.round}`, MINIGAME_LABEL[p.game]];
+  else if (p.kind === "minigame") [en, ja, sub] = [`INVESTIGATION ${p.round}`, `捜査 ${p.round}`, `${MINIGAME_LABEL[p.game]}  ${levelStars(p.level)}`];
   else if (p.kind === "accusation") [en, ja, sub] = ["ACCUSATION", "告発の時間", "仮面の下の素顔を暴け"];
   else return;
   const key = `${p.kind}-${"round" in p ? p.round : ""}`;
@@ -239,6 +245,12 @@ function phaseBanner() {
     <div class="ja">${esc(ja)}</div><div class="line"></div><div class="sub">${esc(sub)}</div></div></div>`);
   document.body.append(b);
   setTimeout(() => b.remove(), 1700);
+}
+
+/** 難しさの星(★★☆) */
+function levelStars(level: Level | undefined): string {
+  const n = level ?? 2;
+  return "★".repeat(n) + "☆".repeat(3 - n);
 }
 
 /** 正解・不正解のはんこと効果音 */
@@ -347,6 +359,9 @@ function tickTimer() {
     sfx("tick");
   }
   t.classList.toggle("urgent", left <= 10);
+  // 残り10秒は画面のふちが赤く脈打つ(まだ解いていないときだけ)
+  const solving = state.phase.kind === "minigame" && !app.querySelector(".stamp.ok");
+  document.body.classList.toggle("danger", solving && left <= 10 && left > 0);
 }
 setInterval(tickTimer, 250);
 
@@ -513,7 +528,7 @@ function casesScreen(): HTMLElement {
       <div class="case-no">FILE ${def.id}</div>
       <div class="case-title">${esc(def.title)}</div>
       <div class="case-intro small">${locked ? "前の事件を解決すると開きます" : esc(def.intro)}</div>
-      <div class="case-meta small">ライバル: ${def.rivals.map((r) => esc(r.name)).join("、")}</div>
+      <div class="case-meta small"><span class="case-diff">難しさ: ${DIFFICULTY_LABEL[def.difficulty]}</span> / ライバル: ${def.rivals.map((r) => esc(r.name)).join("、")}</div>
       <div class="case-stars">${rec ? "★".repeat(rec.stars) + "☆".repeat(3 - rec.stars) : ""}${rec?.solved ? " 解決済み" : ""}</div>
     </button>`);
     b.addEventListener("click", () => startSolo(def));
@@ -536,7 +551,7 @@ function mountStage(stage: HTMLElement) {
       stage.append(introScreen());
       break;
     case "minigame": {
-      stage.append(el(`<div class="mg-head"><h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2></div>`));
+      stage.append(el(`<div class="mg-head"><h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2><span class="level" title="難しさ">${levelStars(p.level)}</span></div>`));
       const area = el(`<div class="mg-area mg-${p.game}"></div>`);
       stage.append(area);
       if (state.puzzle && state.puzzle.round === p.round) {
@@ -600,13 +615,24 @@ function lobbyScreen(): HTMLElement {
     ${ornateTitle("ANTECHAMBER", "控えの間")}
     <p>友達に部屋コード <strong class="big-code">${esc(state.code ?? "")}</strong> を伝えてください(最大4人)。</p>
     <ul class="lobby-players">${state.players.map((p) => `<li>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.myId ? "(あなた)" : ""}</li>`).join("")}</ul>
+    <div class="difficulty"><span class="label">難しさ</span>${(Object.keys(DIFFICULTY_LABEL) as Difficulty[])
+      .map((d) => `<button class="diff ${d === state.difficulty ? "on" : ""}" data-d="${d}" ${isHost ? "" : "disabled"}>${DIFFICULTY_LABEL[d]}</button>`)
+      .join("")}<p class="muted small">捜査が進むほど、ミニゲームは難しくなります。</p></div>
     ${
       isHost
         ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(CPUと遊ぶならタイトルの「1人で遊ぶ」へ)</p>`
         : `<p class="muted">ホストが始めるのを待っています…</p>`
     }
   </div>`);
-  root.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
+  root.querySelectorAll<HTMLButtonElement>(".diff").forEach((b) =>
+    b.addEventListener("click", () => {
+      const d = b.dataset.d as Difficulty;
+      state.difficulty = d;
+      root.querySelectorAll(".diff").forEach((x) => x.classList.toggle("on", x === b));
+      state.conn?.send({ t: "settings", difficulty: d });
+    }),
+  );
+  root.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start", difficulty: state.difficulty }));
   return root;
 }
 

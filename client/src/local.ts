@@ -32,7 +32,7 @@ export class LocalConnection {
     for (const r of this.caseDef.rivals) game.addCpu(r.name, r.skill);
     this.onStatus("open");
     game.resendState(this.playerId);
-    game.handle(this.playerId, { t: "start" });
+    game.handle(this.playerId, { t: "start", difficulty: this.caseDef.difficulty });
   }
 
   send(msg: ClientMsg) {

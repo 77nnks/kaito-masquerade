@@ -3,6 +3,7 @@ import type {
   ClientMsg,
   Clue,
   ClueKind,
+  Difficulty,
   FinaleResult,
   MinigameKind,
   Phase,
@@ -11,16 +12,9 @@ import type {
   RoundRanking,
   ServerMsg,
 } from "../../../shared/src/protocol";
+import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
 import { type CaseFile, type Knowledge, generateCase, makeClue, newKnowledge } from "./case";
-import {
-  checkAnswer,
-  generateCamera,
-  generateCipher,
-  generateFingerprint,
-  generateFootprints,
-  generateSafe,
-  generateTestimony,
-} from "./minigames";
+import { checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
 export interface GameIO {
@@ -84,6 +78,7 @@ export class Game {
   private pendingNext: (() => void) | null = null;
   private ready = new Set<string>();
   private rounds: MinigameKind[] = [];
+  private difficulty: Difficulty = "normal";
   private cpuTimers: (() => void)[] = [];
 
   constructor(
@@ -188,7 +183,13 @@ export class Game {
     switch (msg.t) {
       case "start":
         if (this.phase.kind !== "lobby" || playerId !== this.hostId()) return;
+        if (msg.difficulty && msg.difficulty in LEVEL_SCHEDULE) this.difficulty = msg.difficulty;
         this.startGame();
+        break;
+      case "settings":
+        if (this.phase.kind !== "lobby" || playerId !== this.hostId() || !(msg.difficulty in LEVEL_SCHEDULE)) return;
+        this.difficulty = msg.difficulty;
+        this.broadcastRoom();
         break;
       case "rematch":
         if (this.phase.kind !== "finale" || playerId !== this.hostId()) return;
@@ -251,27 +252,15 @@ export class Game {
     const game = this.rounds[round - 1];
     const rng = this.io.rng;
     const guests = this.caseFile.guests;
-    const gen =
-      game === "testimony"
-        ? generateTestimony(
-            rng,
-            guests.map((g) => g.name),
-          )
-        : game === "fingerprint"
-          ? generateFingerprint(rng)
-          : game === "cipher"
-            ? generateCipher(rng)
-            : game === "camera"
-              ? generateCamera(rng, guests)
-              : game === "safe"
-                ? generateSafe(rng)
-                : generateFootprints(rng);
+    const schedule = LEVEL_SCHEDULE[this.difficulty];
+    const level = schedule[Math.min(round, schedule.length) - 1];
+    const gen = generatePuzzle(game, rng, guests, level);
     this.puzzle = gen.puzzle;
     this.answer = gen.answer;
     this.submissions.clear();
     const endsAt = this.io.now() + this.timings.minigameMs;
     this.setPhase(
-      { kind: "minigame", round, totalRounds: this.rounds.length, game, endsAt },
+      { kind: "minigame", round, totalRounds: this.rounds.length, game, level, endsAt },
       this.timings.minigameMs,
       () => this.endRound(),
     );
@@ -429,6 +418,7 @@ export class Game {
       treasures: this.caseFile?.treasures ?? [],
       accusedIds: [...this.accusations.keys()],
       readyIds: [...this.ready],
+      difficulty: this.difficulty,
       serverTime: this.io.now(),
     };
     for (const p of this.players.values()) if (p.connected) this.send(p.id, msg);

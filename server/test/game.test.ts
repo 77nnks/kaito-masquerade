@@ -185,6 +185,108 @@ describe("追加のミニゲーム", () => {
   });
 });
 
+describe("難しさの段階", () => {
+  const LEVELS = [1, 2, 3] as const;
+
+  it("証言の食い違い: 段階が上がると証言と記録が増え、矛盾はひとつだけ", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const rng = seededRng(s);
+        const names = generateCase(rng).guests.map((g) => g.name);
+        const { puzzle, answer, debug } = generateTestimony(rng, names, level);
+        expect(puzzle.statements).toHaveLength({ 1: 4, 2: 5, 3: 6 }[level]);
+        expect(puzzle.log).toHaveLength({ 1: 3, 2: 3, 3: 4 }[level]);
+        const contradicting = debug.claims.map((c, i) => (debug.facts.some((f) => _violates(c, f)) ? i : -1)).filter((i) => i >= 0);
+        expect(contradicting).toEqual([answer]);
+        for (const x of debug.claims) for (const y of debug.claims) expect(claimsConflict(x, y)).toBe(false);
+      }
+    }
+  });
+
+  it("指紋照合: 段階ごとに候補が4/6/8枚になり、正解はひとつ", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer } = generateFingerprint(seededRng(s), level);
+        const keys = puzzle.candidates.map((c) => JSON.stringify(c));
+        expect(new Set(keys).size).toBe({ 1: 4, 2: 6, 3: 8 }[level]);
+        expect(keys.filter((k) => k === JSON.stringify(puzzle.target))).toHaveLength(1);
+        expect(keys[answer as number]).toBe(JSON.stringify(puzzle.target));
+      }
+    }
+  });
+
+  it("暗号解読: 段階ごとに単語が長く、対応表が大きくなる", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 60; s++) {
+        const { puzzle, answer } = generateCipher(seededRng(s), level);
+        const map = new Map(puzzle.table.map((r) => [r.symbol, r.letter]));
+        expect(puzzle.encoded.map((x) => map.get(x)).join("")).toBe(answer);
+        expect(puzzle.table).toHaveLength({ 1: 12, 2: 16, 3: 20 }[level]);
+        const len = String(answer).length;
+        if (level === 1) expect(len).toBeLessThanOrEqual(6);
+        if (level === 2) expect(len).toBeGreaterThanOrEqual(7);
+        if (level === 3) expect(len).toBeGreaterThanOrEqual(9);
+      }
+    }
+  });
+
+  it("防犯カメラ: 段階ごとに映る人数・時間・質問数が変わる", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 60; s++) {
+        const rng = seededRng(s);
+        const guests = generateCase(rng).guests;
+        const { puzzle, answer } = generateCamera(rng, guests, level);
+        expect(puzzle.scene).toHaveLength({ 1: 4, 2: 5, 3: 6 }[level]);
+        expect(puzzle.viewMs).toBe({ 1: 10_000, 2: 8_000, 3: 6_000 }[level]);
+        expect(puzzle.questions).toHaveLength(level === 3 ? 3 : 2);
+        expect(String(answer).split("-")).toHaveLength(puzzle.questions.length);
+        expect(new Set(puzzle.scene.map((r) => r.guestId)).size).toBe(puzzle.scene.length);
+      }
+    }
+  });
+
+  it("金庫破り: どの段階でも本物の山だけが1.0、にせの山は段階が上がるほど高い", () => {
+    for (const level of LEVELS) {
+      let maxDecoy = 0;
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer } = generateSafe(seededRng(s), level);
+        const combo = String(answer).split("-").map(Number);
+        puzzle.feel.forEach((row, i) => {
+          expect(row[combo[i]]).toBe(1);
+          expect(row.filter((v) => v === 1)).toHaveLength(1);
+          maxDecoy = Math.max(maxDecoy, ...row.filter((v) => v < 1));
+        });
+      }
+      expect(maxDecoy).toBeLessThanOrEqual({ 1: 0.56, 2: 0.76, 3: 0.89 }[level]);
+      if (level === 3) expect(maxDecoy).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("足跡をたどれ: 段階ごとに館が広くなり、道は一本道のまま", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer } = generateFootprints(seededRng(s), level);
+        const [cols, rows] = { 1: [3, 3], 2: [4, 3], 3: [4, 4] }[level];
+        expect([puzzle.cols, puzzle.rows]).toEqual([cols, rows]);
+        expect(puzzle.rooms).toHaveLength(cols * rows);
+        expect(new Set(puzzle.rooms).size).toBe(cols * rows);
+        const thief = puzzle.trails.filter((t) => t.shoe === puzzle.thiefShoe);
+        let room = puzzle.crimeRoom;
+        const seen = new Set([room]);
+        for (;;) {
+          const out = thief.filter((t) => t.from === room);
+          expect(out.length).toBeLessThanOrEqual(1);
+          if (out.length === 0) break;
+          room = out[0].to;
+          seen.add(room);
+        }
+        expect(room).toBe(answer);
+        expect(seen.size).toBeGreaterThanOrEqual({ 1: 4, 2: 6, 3: 8 }[level]);
+      }
+    }
+  });
+});
+
 // ---- ゲーム全体の流れ(タイマーは手動で進める) ----
 
 function setup(timings?: Partial<Timings>) {
@@ -224,6 +326,27 @@ function setup(timings?: Partial<Timings>) {
 }
 
 describe("ゲームの進行", () => {
+  it("部屋主が選んだ難しさで、ラウンドごとに段階が上がる", () => {
+    const { game, advance, last } = setup();
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(b, { t: "settings", difficulty: "hard" }); // 部屋主以外は変えられない
+    expect(last(a, "room")?.difficulty ?? "normal").toBe("normal");
+    game.handle(a, { t: "settings", difficulty: "easy" });
+    expect(last(b, "room")?.difficulty).toBe("easy");
+    game.handle(a, { t: "start" });
+    advance();
+    const levels: number[] = [];
+    for (let round = 1; round <= 4; round++) {
+      const ph = game._debug.phase;
+      if (ph.kind !== "minigame") throw new Error("minigameではない");
+      levels.push(ph.level);
+      advance(); // 時間切れ
+      advance(); // 結果 → 次へ
+    }
+    expect(levels).toEqual([1, 1, 1, 2]);
+  });
+
   it("2人で部屋作成→ミニゲーム3本→告発→得点発表まで進む", () => {
     const { game, advance, last } = setup();
     const a = game.join("のん") as string;

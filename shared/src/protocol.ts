@@ -102,10 +102,21 @@ export interface PlayerInfo {
   cpu: boolean; // 1人モードのライバル探偵
 }
 
+/** 難しさ(部屋全体の設定)と、ラウンドごとの段階(1～3) */
+export type Difficulty = "easy" | "normal" | "hard";
+export type Level = 1 | 2 | 3;
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "やさしい", normal: "ふつう", hard: "むずかしい" };
+/** ラウンドが進むほど難しくなる。4ラウンドより多いときは最後の値をくり返す */
+export const LEVEL_SCHEDULE: Record<Difficulty, Level[]> = {
+  easy: [1, 1, 1, 2],
+  normal: [1, 2, 2, 3],
+  hard: [2, 3, 3, 3],
+};
+
 export type Phase =
   | { kind: "lobby" }
   | { kind: "intro"; endsAt: number }
-  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; endsAt: number }
+  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number }
   | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };
@@ -130,7 +141,7 @@ export interface FinaleResult {
 
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
-  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; serverTime: number }
+  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue }
@@ -142,7 +153,8 @@ export type ServerMsg =
 
 export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string }
-  | { t: "start" }
+  | { t: "start"; difficulty?: Difficulty }
+  | { t: "settings"; difficulty: Difficulty } // 部屋主が難しさを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
   | { t: "accuse"; guestId: number; treasureId: number }

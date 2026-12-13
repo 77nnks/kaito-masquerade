@@ -22,7 +22,10 @@ function solve(puzzle, tried) {
       room = next.to;
     }
   }
-  if (puzzle.kind === "camera") return `${Math.floor(tried / 4)}-${tried % 4}`; // 総当たり
+  if (puzzle.kind === "camera") {
+    // 総当たり(質問の数だけ4択の組み合わせ)
+    return puzzle.questions.map((_, q) => Math.floor(tried / 4 ** q) % 4).join("-");
+  }
   return tried; // 証言は総当たり
 }
 
@@ -70,7 +73,7 @@ const a = await player("のん", code);
 await new Promise((r) => setTimeout(r, 300));
 const b = await player("友達", code);
 await new Promise((r) => setTimeout(r, 300));
-a.ws.send(JSON.stringify({ t: "start" }));
+a.ws.send(JSON.stringify({ t: "start", difficulty: process.env.DIFF ?? "hard" }));
 console.log("開始。結末まで待ちます(約1～2分)");
 const result = await Promise.race([a.done, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 300_000))]);
 const culprit = a.guests.find((g) => g.id === result.culpritId);

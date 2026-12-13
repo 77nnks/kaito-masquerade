@@ -6,6 +6,9 @@ import {
   type FingerprintPuzzle,
   type FootprintsPuzzle,
   type Guest,
+  type Level,
+  type MinigameKind,
+  type Puzzle,
   MASK_LABEL,
   type SafePuzzle,
   type ShoeKind,
@@ -87,12 +90,16 @@ function makeClaim(rng: Rng, speaker: string, others: string[], time: string, ro
 export function generateTestimony(
   rng: Rng,
   names: string[],
+  level: Level = 2,
 ): Generated<TestimonyPuzzle> & { debug: { facts: Fact[]; claims: Claim[] } } {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const cast = shuffle(rng, names).slice(0, 5);
+  // 段階が上がるほど、証言と記録が増える
+  const nStatements = { 1: 4, 2: 5, 3: 6 }[level];
+  const nFacts = { 1: 3, 2: 3, 3: 4 }[level];
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const cast = shuffle(rng, names).slice(0, nStatements);
     const facts: Fact[] = [];
     const usedTimeRoom = new Set<string>();
-    while (facts.length < 3) {
+    while (facts.length < nFacts) {
       const time = pick(rng, TIMES);
       const room = pick(rng, ROOMS);
       if (usedTimeRoom.has(time + room)) continue;
@@ -118,7 +125,7 @@ export function generateTestimony(
     }
     if (!liar) continue;
 
-    // 矛盾しない証言を4つ(話し手は重ならないように)
+    // 矛盾しない証言を残りの人数ぶん(話し手は重ならないように)
     const honest: Claim[] = [];
     const speakers = shuffle(rng, cast.filter((n) => n !== liar!.speaker));
     for (const speaker of speakers) {
@@ -130,9 +137,9 @@ export function generateTestimony(
         }
       }
     }
-    if (honest.length < 4) continue;
+    if (honest.length < nStatements - 1) continue;
 
-    const statements = shuffle(rng, [liar, ...honest.slice(0, 4)]);
+    const statements = shuffle(rng, [liar, ...honest]);
     return {
       puzzle: {
         kind: "testimony",
@@ -164,10 +171,10 @@ function randomFingerprint(rng: Rng): FingerprintParams {
   };
 }
 
-function mutate(rng: Rng, base: FingerprintParams): FingerprintParams {
+function mutate(rng: Rng, base: FingerprintParams, level: Level): FingerprintParams {
   const fp: FingerprintParams = structuredClone(base);
-  // 1～2か所だけ変えて、よく見ないと分からない偽物にする
-  const changes = randInt(rng, 1, 2);
+  // 1～2か所だけ変えて、よく見ないと分からない偽物にする(難しいほど違いが少ない)
+  const changes = level === 1 ? 2 : level === 2 ? randInt(rng, 1, 2) : 1;
   for (let i = 0; i < changes; i++) {
     const r = rng();
     if (r < 0.45) {
@@ -188,12 +195,13 @@ function mutate(rng: Rng, base: FingerprintParams): FingerprintParams {
   return fp;
 }
 
-export function generateFingerprint(rng: Rng): Generated<FingerprintPuzzle> {
+export function generateFingerprint(rng: Rng, level: Level = 2): Generated<FingerprintPuzzle> {
   const target = randomFingerprint(rng);
   const key = (f: FingerprintParams) => JSON.stringify(f);
   const decoys: FingerprintParams[] = [];
-  while (decoys.length < 5) {
-    const d = mutate(rng, target);
+  const nDecoys = { 1: 3, 2: 5, 3: 7 }[level];
+  while (decoys.length < nDecoys) {
+    const d = mutate(rng, target, level);
     if (key(d) !== key(target) && !decoys.some((x) => key(x) === key(d))) decoys.push(d);
   }
   const candidates = shuffle(rng, [structuredClone(target), ...decoys]);
@@ -205,25 +213,38 @@ export function generateFingerprint(rng: Rng): Generated<FingerprintPuzzle> {
 
 // ---------------- 暗号解読 ----------------
 
-const CIPHER_WORDS: { word: string; hint: string }[] = [
-  { word: "MOONLIGHT", hint: "今宵、〇〇〇〇〇〇〇〇〇の差すころに参上" },
-  { word: "MIDNIGHT", hint: "〇〇〇〇〇〇〇〇の鐘とともに参上" },
-  { word: "BALLROOM", hint: "〇〇〇〇〇〇〇〇の灯りが消えたら参上" },
-  { word: "LIBRARY", hint: "〇〇〇〇〇〇〇の古時計の前に参上" },
-  { word: "SAPPHIRE", hint: "〇〇〇〇〇〇〇〇はいただいていく" },
-  { word: "CHANDELIER", hint: "〇〇〇〇〇〇〇〇〇〇が揺れたら合図" },
-  { word: "GARDEN", hint: "〇〇〇〇〇〇の噴水で待つ" },
-  { word: "MASK", hint: "私の〇〇〇〇は誰にも外せない" },
-];
+// 段階ごとの言葉(1: 短い, 2: 7～8文字, 3: 9文字以上)
+const CIPHER_WORDS: Record<Level, { word: string; hint: string }[]> = {
+  1: [
+    { word: "MASK", hint: "私の〇〇〇〇は誰にも外せない" },
+    { word: "GARDEN", hint: "〇〇〇〇〇〇の噴水で待つ" },
+    { word: "CLOCK", hint: "時計塔の〇〇〇〇〇が十二を打ったら参上" },
+    { word: "CANDLE", hint: "〇〇〇〇〇〇の火が消えたら参上" },
+  ],
+  2: [
+    { word: "MIDNIGHT", hint: "〇〇〇〇〇〇〇〇の鐘とともに参上" },
+    { word: "BALLROOM", hint: "〇〇〇〇〇〇〇〇の灯りが消えたら参上" },
+    { word: "LIBRARY", hint: "〇〇〇〇〇〇〇の古時計の前に参上" },
+    { word: "SAPPHIRE", hint: "〇〇〇〇〇〇〇〇はいただいていく" },
+  ],
+  3: [
+    { word: "MOONLIGHT", hint: "今宵、〇〇〇〇〇〇〇〇〇の差すころに参上" },
+    { word: "CHANDELIER", hint: "〇〇〇〇〇〇〇〇〇〇が揺れたら合図" },
+    { word: "MASQUERADE", hint: "〇〇〇〇〇〇〇〇〇〇の夜、宝は消える" },
+    { word: "STAIRCASE", hint: "〇〇〇〇〇〇〇〇〇の踊り場で待つ" },
+  ],
+};
 
 const SYMBOLS = "♠♣♥♦★☆◆◇●○■□▲△▼▽♪♫☀☂☾✿❀✦✧♛♜♞⚓⚘".split("");
 
-export function generateCipher(rng: Rng): Generated<CipherPuzzle> {
-  const { word, hint } = pick(rng, CIPHER_WORDS);
+export function generateCipher(rng: Rng, level: Level = 2): Generated<CipherPuzzle> {
+  const { word, hint } = pick(rng, CIPHER_WORDS[level]);
   const letters = [...new Set(word.split(""))];
+  // 対応表の大きさ(難しいほど関係のない記号が増える)
+  const tableSize = { 1: 12, 2: 16, 3: 20 }[level];
   const decoyLetters = shuffle(rng, "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").filter((l) => !letters.includes(l))).slice(
     0,
-    Math.max(0, 16 - letters.length),
+    Math.max(0, tableSize - letters.length),
   );
   const allLetters = [...letters, ...decoyLetters];
   const symbols = shuffle(rng, SYMBOLS).slice(0, allLetters.length);
@@ -257,15 +278,19 @@ function fourChoices(rng: Rng, correct: string, pool: string[]): [string[], numb
   return [options, options.indexOf(correct)];
 }
 
-export function generateCamera(rng: Rng, guests: Guest[]): Generated<CameraPuzzle> {
-  const spots = shuffle(rng, CAMERA_SPOTS).slice(0, 5);
-  const people = shuffle(rng, guests).slice(0, 5);
-  const items = shuffle(rng, CAMERA_ITEMS).slice(0, 5);
+export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Generated<CameraPuzzle> {
+  // 難しいほど、映る人が多く、映る時間が短く、質問が多い
+  const nPeople = { 1: 4, 2: 5, 3: 6 }[level];
+  const viewMs = { 1: 10_000, 2: 8_000, 3: 6_000 }[level];
+  const nQuestions = level === 3 ? 3 : 2;
+  const spots = shuffle(rng, CAMERA_SPOTS).slice(0, nPeople);
+  const people = shuffle(rng, guests).slice(0, nPeople);
+  const items = shuffle(rng, CAMERA_ITEMS).slice(0, nPeople);
   const scene = spots.map((spot, i) => ({ spot, guestId: people[i].id, item: items[i] }));
   const allNames = guests.map((g) => g.name);
 
-  // 質問の型を2つ選ぶ(同じ型は使わない)
-  const kinds = shuffle(rng, ["who", "item", "mask"] as const).slice(0, 2);
+  // 質問の型を選ぶ(同じ型は使わない)
+  const kinds = shuffle(rng, ["who", "item", "mask"] as const).slice(0, nQuestions);
   const used = new Set<number>();
   const questions: CameraPuzzle["questions"] = [];
   const answers: number[] = [];
@@ -293,14 +318,17 @@ export function generateCamera(rng: Rng, guests: Guest[]): Generated<CameraPuzzl
     questions.push({ text, options: opt[0] });
     answers.push(opt[1]);
   }
-  return { puzzle: { kind: "camera", scene, viewMs: 8000, questions }, answer: answers.join("-") };
+  return { puzzle: { kind: "camera", scene, viewMs, questions }, answer: answers.join("-") };
 }
 
 // ---------------- 金庫破り ----------------
 
 const DIAL = 40;
 
-export function generateSafe(rng: Rng): Generated<SafePuzzle> {
+export function generateSafe(rng: Rng, level: Level = 2): Generated<SafePuzzle> {
+  // にせの山の高さと雑音の強さ(難しいほど本物と見分けにくい)
+  const [decoyLo, decoyHi] = { 1: [0.45, 0.5], 2: [0.65, 0.75], 3: [0.8, 0.88] }[level];
+  const noiseMax = { 1: 0.08, 2: 0.12, 3: 0.16 }[level];
   const combo: number[] = [];
   while (combo.length < 3) {
     const n = randInt(rng, 0, DIAL - 1);
@@ -311,11 +339,11 @@ export function generateSafe(rng: Rng): Generated<SafePuzzle> {
     // 本物の山(1.0)と、少し低いにせの山(0.65～0.75)を置く
     let decoy = target;
     while (dist(decoy, target) < 8) decoy = randInt(rng, 0, DIAL - 1);
-    const decoyPeak = 0.65 + rng() * 0.1;
+    const decoyPeak = decoyLo + rng() * (decoyHi - decoyLo);
     return Array.from({ length: DIAL }, (_, n) => {
       const real = [1, 0.55, 0.25][dist(n, target)] ?? 0;
       const fake = ([1, 0.5, 0.2][dist(n, decoy)] ?? 0) * decoyPeak;
-      const noise = 0.04 + rng() * 0.12;
+      const noise = 0.04 + rng() * noiseMax;
       return Math.round(Math.max(real, fake, noise) * 100) / 100;
     });
   });
@@ -324,12 +352,18 @@ export function generateSafe(rng: Rng): Generated<SafePuzzle> {
 
 // ---------------- 足跡をたどれ ----------------
 
-const MANSION_ROOMS = ["大広間", "図書室", "温室", "食堂", "書斎", "遊戯室", "音楽室", "厨房", "画廊", "寝室", "書庫", "礼拝堂"];
+const MANSION_ROOMS = [
+  "大広間", "図書室", "温室", "食堂", "書斎", "遊戯室", "音楽室", "厨房",
+  "画廊", "寝室", "書庫", "礼拝堂", "応接間", "客間", "衣装部屋", "地下室",
+];
 const SHOES: ShoeKind[] = ["pointed", "heel", "boot", "slipper"];
 
-export function generateFootprints(rng: Rng): Generated<FootprintsPuzzle> {
-  const cols = 4;
-  const rows = 3;
+export function generateFootprints(rng: Rng, level: Level = 2): Generated<FootprintsPuzzle> {
+  // 難しいほど館が広く、怪盗の道が長く、召使いの足跡が多い
+  const [cols, rows] = { 1: [3, 3], 2: [4, 3], 3: [4, 4] }[level];
+  const [pathMin, pathMax] = { 1: [3, 4], 2: [5, 7], 3: [7, 9] }[level];
+  const nServants = { 1: 2, 2: 3, 3: 3 }[level];
+  const [servMin, servMax] = { 1: [2, 3], 2: [3, 5], 3: [4, 6] }[level];
   const n = cols * rows;
   const neighbors = (r: number) => {
     const x = r % cols;
@@ -354,14 +388,15 @@ export function generateFootprints(rng: Rng): Generated<FootprintsPuzzle> {
 
   for (let attempt = 0; attempt < 100; attempt++) {
     const crimeRoom = randInt(rng, 0, n - 1);
-    const path = walk(crimeRoom, randInt(rng, 5, 7));
-    if (path.length < 6) continue;
-    const [thiefShoe, ...otherShoes] = shuffle(rng, SHOES);
+    const path = walk(crimeRoom, randInt(rng, pathMin, pathMax));
+    if (path.length < pathMin + 1) continue;
+    const [thiefShoe, ...rest] = shuffle(rng, SHOES);
+    const otherShoes = rest.slice(0, nServants);
     const trails: FootprintsPuzzle["trails"] = [];
     for (let i = 0; i + 1 < path.length; i++) trails.push({ from: path[i], to: path[i + 1], shoe: thiefShoe });
     // 召使いたちの足跡(別の靴)を重ねて紛らわしくする
     for (const shoe of otherShoes) {
-      const p = walk(randInt(rng, 0, n - 1), randInt(rng, 3, 5));
+      const p = walk(randInt(rng, 0, n - 1), randInt(rng, servMin, servMax));
       for (let i = 0; i + 1 < p.length; i++) trails.push({ from: p[i], to: p[i + 1], shoe });
     }
     return {
@@ -369,7 +404,7 @@ export function generateFootprints(rng: Rng): Generated<FootprintsPuzzle> {
         kind: "footprints",
         cols,
         rows,
-        rooms: shuffle(rng, MANSION_ROOMS),
+        rooms: shuffle(rng, MANSION_ROOMS).slice(0, n),
         crimeRoom,
         thiefShoe,
         trails: shuffle(rng, trails),
@@ -378,6 +413,28 @@ export function generateFootprints(rng: Rng): Generated<FootprintsPuzzle> {
     };
   }
   throw new Error("足跡の問題を作れませんでした");
+}
+
+/** ミニゲームの種類と段階から問題を作る */
+export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], level: Level): Generated<Puzzle> {
+  switch (game) {
+    case "testimony":
+      return generateTestimony(
+        rng,
+        guests.map((g) => g.name),
+        level,
+      );
+    case "fingerprint":
+      return generateFingerprint(rng, level);
+    case "cipher":
+      return generateCipher(rng, level);
+    case "camera":
+      return generateCamera(rng, guests, level);
+    case "safe":
+      return generateSafe(rng, level);
+    case "footprints":
+      return generateFootprints(rng, level);
+  }
 }
 
 export function checkAnswer(expected: number | string, given: number | string): boolean {

@@ -93,11 +93,13 @@ function fingerprint(root: HTMLElement, p: FingerprintPuzzle, send: (a: number) 
   );
   const row = el(`<div class="fp-row"><div class="fp-target"><div class="fp-label">現場の指紋</div>${fingerprintSvg(p.target, 180)}</div></div>`);
   const grid = el(`<div class="fp-grid"></div>`);
+  grid.style.gridTemplateColumns = `repeat(${Math.ceil(p.candidates.length / 2)}, auto)`;
+  const cardSize = p.candidates.length > 6 ? 92 : 110;
   row.append(grid);
   let last: HTMLElement | null = null;
   let done = false;
   p.candidates.forEach((c, i) => {
-    const b = el(`<button class="fp-card">${fingerprintSvg(c, 110)}</button>`);
+    const b = el(`<button class="fp-card">${fingerprintSvg(c, cardSize)}</button>`);
     b.addEventListener("click", () => {
       if (done || b.classList.contains("ruled-out")) return;
       last = b;
