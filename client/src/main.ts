@@ -23,7 +23,8 @@ import {
 import { guestSvg, titleArtSvg, treasureSvg } from "./art";
 import { type Room, roomBg } from "./rooms";
 import { loadAssets } from "./assets";
-import { isMuted, setMuted, sfx } from "./sfx";
+import { type Track, isBgmOn, playTrack, setBgm } from "./music";
+import { isMuted, setMuted, sfx, unlockAudio } from "./sfx";
 import { el, esc } from "./dom";
 import { type MinigameView, mountMinigame } from "./minigames";
 import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
@@ -201,6 +202,7 @@ function render() {
           : state.phase.kind;
 
   updateBackground();
+  if (audioUnlocked) playTrack(trackFor());
   if (key !== screenKey) {
     screenKey = key;
     minigame = null;
@@ -208,7 +210,7 @@ function render() {
     if (!inRoom) {
       const scr = state.view === "cases" ? casesScreen() : titleScreen();
       scr.classList.add("screen-in");
-      app.append(scr, muteToggle());
+      app.append(scr);
       return;
     }
     app.append(
@@ -272,32 +274,93 @@ function answerEffect(correct: boolean) {
 }
 
 /** ミニゲーム開始前の 3・2・1 */
+/** ミニゲームの遊び方(始まる前の作戦カードに出す) */
+const MINIGAME_BRIEF: Record<MinigameKind, string> = {
+  testimony: "執事の記録と食い違う証言をひとつ見つけ出せ",
+  fingerprint: "現場の指紋とまったく同じものを選べ",
+  cipher: "対応表で暗号を解き、英単語を答えよ",
+  camera: "映像を覚え、消えたあとの質問に答えよ",
+  safe: "ダイヤルの手応えが一番強い数字を3つ探せ",
+  footprints: "怪盗の靴跡をたどり、最後の部屋を当てよ",
+  wiring: "タイルを回して、全部のランプに電気を通せ",
+  seating: "証言どおりに招待客を席へ並べよ",
+  clock: "証言をつないで時刻を割り出し、針を合わせよ",
+  password: "ヒントを頼りに、仮面の色の合言葉を見破れ",
+};
+
 function countdown(area: HTMLElement, done: () => void) {
-  const box = el(`<div class="countdown"></div>`);
+  const p = state.phase;
+  const brief =
+    p.kind === "minigame"
+      ? `<div class="brief"><div class="brief-en">MISSION ${p.round}</div><div class="brief-title">${MINIGAME_LABEL[p.game]} <span class="level">${levelStars(p.level)}</span></div><p>${MINIGAME_BRIEF[p.game]}</p></div>`
+      : "";
+  const box = el(`<div class="countdown">${brief}<div class="count-num"></div></div>`);
+  const num = box.querySelector<HTMLElement>(".count-num")!;
+  area.classList.add("counting");
   area.append(box);
   const steps = ["3", "2", "1", "捜査開始"];
   steps.forEach((t, i) =>
     setTimeout(() => {
       if (!box.isConnected) return;
-      box.innerHTML = `<span${i === 3 ? ' style="font-size:3em;font-family:var(--mincho)"' : ""}>${t}</span>`;
+      num.innerHTML = `<span${i === 3 ? ' class="go"' : ""}>${t}</span>`;
       sfx(i === 3 ? "go" : "count");
       if (i === 3)
         setTimeout(() => {
           box.remove();
+          area.classList.remove("counting");
           done();
         }, 450);
     }, i * 600),
   );
 }
 
-function muteToggle(): HTMLElement {
-  const b = el(`<button class="mute-toggle">${isMuted() ? "🔇 音なし" : "🔊 音あり"}</button>`);
-  b.addEventListener("click", () => {
+/** 画面の左下の音の切り替え(効果音・BGM) */
+function soundControls(): HTMLElement {
+  const box = el(`<div class="sound-ctl"><button class="sfx-btn"></button><button class="bgm-btn"></button></div>`);
+  const sfxBtn = box.querySelector<HTMLButtonElement>(".sfx-btn")!;
+  const bgmBtn = box.querySelector<HTMLButtonElement>(".bgm-btn")!;
+  const label = () => {
+    sfxBtn.textContent = isMuted() ? "🔇 効果音" : "🔊 効果音";
+    sfxBtn.classList.toggle("off", isMuted());
+    bgmBtn.textContent = isBgmOn() ? "♪ BGM" : "♪ BGM 切";
+    bgmBtn.classList.toggle("off", !isBgmOn());
+  };
+  sfxBtn.addEventListener("click", () => {
     setMuted(!isMuted());
-    b.textContent = isMuted() ? "🔇 音なし" : "🔊 音あり";
+    label();
   });
-  return b;
+  bgmBtn.addEventListener("click", () => {
+    setBgm(!isBgmOn(), trackFor());
+    label();
+  });
+  label();
+  return box;
 }
+document.body.append(soundControls());
+
+/** 場面ごとの曲 */
+function trackFor(): Track {
+  if (!(state.conn && state.code)) return "waltz";
+  switch (state.phase.kind) {
+    case "minigame":
+      return "investigate";
+    case "accusation":
+      return "tension";
+    default:
+      return "waltz";
+  }
+}
+
+// 最初の操作で音を出せるようにして、曲を始める
+let audioUnlocked = false;
+const unlock = () => {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  unlockAudio();
+  playTrack(trackFor());
+};
+document.addEventListener("pointerdown", unlock, { capture: true });
+document.addEventListener("keydown", unlock, { capture: true });
 
 function ornateTitle(en: string, ja: string): string {
   return `<div class="ornate-title"><span class="en">${en}</span><span class="ja">${ja}</span></div>`;
@@ -306,7 +369,7 @@ function ornateTitle(en: string, ja: string): string {
 // ボタンを押したときの音
 document.addEventListener("pointerdown", (e) => {
   const b = (e.target as HTMLElement).closest("button");
-  if (b && !b.disabled && !b.classList.contains("mute-toggle")) sfx("click");
+  if (b && !b.disabled && !b.closest(".sound-ctl")) sfx("click");
 });
 
 function renderTopbar() {
@@ -414,9 +477,12 @@ function traitText(g: Guest): string {
 function titleScreen(): HTMLElement {
   const savedName = localStorage.getItem("km.name") ?? "";
   const root = el(`<div class="title-screen">
-    <div class="title-art">${titleArtSvg()}</div>
-    <h1><span class="en">Le Bal Masqué</span><span class="ja">怪盗と探偵の<br/>仮面舞踏会</span></h1>
-    <p class="subtitle">今宵、舞踏会に怪盗がまぎれ込む。招待客8人の中から正体を暴け。</p>
+    <div class="title-hero">
+      <div class="title-art">${titleArtSvg()}</div>
+      <h1><span class="en">Le Bal Masqué</span><span class="ja">怪盗と探偵の<br/>仮面舞踏会</span></h1>
+      <p class="subtitle">今宵、舞踏会に怪盗がまぎれ込む。<br/>招待客8人の中から正体を暴け。</p>
+    </div>
+    <div class="title-side">
     ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
     <div class="panel">
     <label>探偵の名前 <input class="name" maxlength="16" value="${esc(savedName)}" placeholder="例: のん"/></label>
@@ -429,6 +495,7 @@ function titleScreen(): HTMLElement {
     </div>
     <details class="server"><summary>サーバー設定</summary>
       <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
+    </div>
   </div>`);
   const nameInput = root.querySelector<HTMLInputElement>(".name")!;
   const codeInput = root.querySelector<HTMLInputElement>(".code")!;
@@ -569,7 +636,7 @@ function mountStage(stage: HTMLElement) {
                 state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
               );
             }),
-          1300,
+          900,
         );
       } else {
         area.append(el(`<p class="muted">問題を受け取っています…</p>`));

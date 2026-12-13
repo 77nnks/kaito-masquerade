@@ -123,7 +123,16 @@ input::placeholder { color: #9a8a72; }
 @keyframes banner-line { 20% { width: 0; } 50% { width: 420px; } 100% { width: 420px; } }
 
 /* ミニゲーム開始の3・2・1 */
-.countdown { position: absolute; inset: 0; display: grid; place-items: center; z-index: 20; background: rgba(12, 10, 20, 0.7); }
+.mg-area.counting { min-height: 440px; }
+.countdown { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; z-index: 20;
+  background: radial-gradient(ellipse at center, rgba(42, 24, 52, 0.92), rgba(12, 10, 20, 0.92)); border: 1px solid var(--gold-lo); }
+.brief { text-align: center; animation: pop 0.4s ease-out; }
+.brief-en { font-family: var(--latin); letter-spacing: 0.5em; color: var(--gold-lo); }
+.brief-title { font-size: 2em; color: var(--gold); margin: 4px 0; }
+.brief-title .level { font-size: 0.55em; color: var(--gold-hi); letter-spacing: 0.15em; vertical-align: middle; }
+.brief p { margin: 0; color: var(--ink); letter-spacing: 0.08em; }
+.count-num { height: 120px; display: grid; place-items: center; }
+.count-num span.go { font-size: 3em; font-family: var(--mincho); }
 .countdown span { font-family: var(--display); font-size: 6em; color: var(--gold-hi); text-shadow: 0 0 40px rgba(217, 180, 90, 0.6); animation: count 0.7s forwards; }
 @keyframes count { from { transform: scale(1.8); opacity: 0; } 30% { transform: scale(1); opacity: 1; } to { opacity: 0.2; } }
 
@@ -144,12 +153,16 @@ input::placeholder { color: #9a8a72; }
 @keyframes flash-ng { 30% { box-shadow: inset 0 0 120px rgba(214, 48, 74, 0.55); } }
 
 /* ================= タイトル ================= */
-.title-screen { position: relative; max-width: 560px; margin: 0 auto; padding: 5vh 0 4vh; text-align: center; display: flex; flex-direction: column; gap: 16px; }
-.title-art { margin: 0 auto -10px; width: 420px; }
+/* 窓の高さに収まるよう、左に題字、右に入口のパネルを置く */
+.title-screen { position: relative; box-sizing: border-box; height: 100vh; max-width: 1120px; margin: 0 auto; padding: 3vh 32px;
+  display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; }
+.title-hero { text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.title-side { display: flex; flex-direction: column; gap: 12px; }
+.title-art { margin: 0 auto -10px; width: min(420px, 52vh); }
 .title-art img, .title-art svg { width: 100%; height: auto; display: block; }
 .title-screen h1 { margin: 0; line-height: 1.25; }
 .title-screen h1 .en { display: block; font-family: var(--display); font-size: 0.42em; letter-spacing: 0.25em; color: var(--gold-lo); }
-.title-screen h1 .ja { font-size: 2.4em; color: var(--gold); text-shadow: 0 2px 0 #3a2410, 0 0 30px rgba(217, 180, 90, 0.4); }
+.title-screen h1 .ja { font-size: clamp(2em, 6.2vh, 2.6em); color: var(--gold); text-shadow: 0 2px 0 #3a2410, 0 0 30px rgba(217, 180, 90, 0.4); }
 .title-screen .subtitle { color: var(--muted); margin: 0; }
 .title-screen .panel { display: flex; flex-direction: column; gap: 12px; text-align: left; }
 .title-screen label { display: flex; flex-direction: column; gap: 6px; color: var(--gold); }
@@ -159,7 +172,9 @@ input::placeholder { color: #9a8a72; }
 .or { text-align: center; color: var(--muted); font-size: 0.85em; letter-spacing: 0.3em; }
 details.server { color: var(--muted); font-size: 0.85em; }
 details.server input { width: 70%; margin: 6px 6px 0 0; }
-.mute-toggle { position: fixed; right: 14px; bottom: 12px; z-index: 40; padding: 6px 12px; font-size: 0.85em; }
+.sound-ctl { position: fixed; left: 12px; bottom: 10px; z-index: 40; display: flex; gap: 6px; }
+.sound-ctl button { padding: 4px 10px; font-size: 0.78em; clip-path: none; border-radius: 4px; opacity: 0.85; }
+.sound-ctl button.off { opacity: 0.5; }
 
 /* ================= 共通レイアウト ================= */
 .topbar {
@@ -422,3 +437,9 @@ button.pw-color { display: flex; flex-direction: column; align-items: center; pa
 .hit { color: var(--gold-hi); }
 .blow { color: #c9c1d8; }
 .pw-actions { display: flex; gap: 10px; }
+
+/* スクロールバーも舞踏会の色に */
+* { scrollbar-width: thin; scrollbar-color: var(--gold-lo) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--gold-lo); border-radius: 4px; }

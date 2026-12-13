@@ -14,7 +14,10 @@ export function setMuted(m: boolean) {
   localStorage.setItem(MUTE_KEY, m ? "1" : "0");
 }
 
-function audio(): AudioContext | null {
+let sfxBus: GainNode | null = null;
+
+/** 音の出口。最初のクリックやキー入力のときに作って鳴らせる状態にする(ブラウザの自動再生の制限のため) */
+export function audio(): AudioContext | null {
   if (!ctx) {
     try {
       ctx = new AudioContext();
@@ -24,6 +27,31 @@ function audio(): AudioContext | null {
   }
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
+}
+
+/** 効果音の音量をまとめるつまみ(強すぎる音はコンプレッサーで抑える) */
+function bus(a: AudioContext): AudioNode {
+  if (!sfxBus) {
+    const comp = a.createDynamicsCompressor();
+    comp.threshold.value = -12;
+    comp.connect(a.destination);
+    sfxBus = a.createGain();
+    sfxBus.gain.value = 1.8;
+    sfxBus.connect(comp);
+  }
+  return sfxBus;
+}
+
+/** 最初の操作で音を出せるようにする */
+export function unlockAudio() {
+  const a = audio();
+  if (!a) return;
+  // 無音を一瞬鳴らすと、WebView2 などで確実に再生が許可される
+  const b = a.createBuffer(1, 1, 22050);
+  const src = a.createBufferSource();
+  src.buffer = b;
+  src.connect(a.destination);
+  src.start(0);
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = "sine", gain = 0.12, delay = 0, slideTo?: number) {
@@ -38,7 +66,7 @@ function tone(freq: number, dur: number, type: OscillatorType = "sine", gain = 0
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(gain, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(a.destination);
+  osc.connect(g).connect(bus(a));
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }

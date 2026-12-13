@@ -271,15 +271,16 @@ export class Game {
     this.answer = gen.answer;
     this.gen = gen;
     this.submissions.clear();
+    // 問題を先に送ってから場面を切り替える(画面が「問題待ち」を挟まないように)
+    for (const p of this.players.values()) {
+      if (p.connected) this.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
+    }
     const endsAt = this.io.now() + this.timings.minigameMs;
     this.setPhase(
       { kind: "minigame", round, totalRounds: this.rounds.length, game, level, endsAt },
       this.timings.minigameMs,
       () => this.endRound(),
     );
-    for (const p of this.players.values()) {
-      if (p.connected) this.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
-    }
     for (const cpu of this.cpus()) {
       // うまい探偵ほど速く、まちがえにくい。たまに時間切れになる
       const skill = cpu.cpu!.skill;
@@ -408,8 +409,9 @@ export class Game {
         .sort((a, b) => b.score - a.score),
     };
     this.lastFinale = result;
-    this.setPhase({ kind: "finale" }, null, null);
+    // 結果を先に送ってから場面を切り替える
     for (const p of this.players.values()) if (p.connected) this.send(p.id, { t: "finale", result });
+    this.setPhase({ kind: "finale" }, null, null);
   }
 
   private resetToLobby() {
