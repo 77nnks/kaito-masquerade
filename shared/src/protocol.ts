@@ -99,6 +99,7 @@ export interface PlayerInfo {
   connected: boolean;
   isHost: boolean;
   score: number;
+  cpu: boolean; // 1人モードのライバル探偵
 }
 
 export type Phase =

@@ -19,12 +19,16 @@ import {
 import { guestSvg } from "./art";
 import { el, esc } from "./dom";
 import { type MinigameView, mountMinigame } from "./minigames";
+import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
+import { LocalConnection } from "./local";
 import { Connection, createRoom, getServerUrl, setServerUrl } from "./net";
 
 // ---------------- 状態 ----------------
 
 interface State {
-  conn: Connection | null;
+  conn: Connection | LocalConnection | null;
+  view: "title" | "cases"; // 部屋に入る前の画面
+  solo: CaseFileDef | null; // 1人モードで遊んでいる事件ファイル
   status: "connecting" | "open" | "closed";
   myId: string | null;
   code: string | null;
@@ -45,6 +49,8 @@ interface State {
 
 const state: State = {
   conn: null,
+  view: "title",
+  solo: null,
   status: "closed",
   myId: null,
   code: null,
@@ -123,7 +129,7 @@ function onServer(msg: ServerMsg) {
 function render() {
   const inRoom = state.conn && state.code;
   const key = !inRoom
-    ? "title"
+    ? state.view
     : state.phase.kind === "minigame"
       ? `minigame-${state.phase.round}-${state.puzzle?.round ?? 0}`
       : state.phase.kind === "roundResult"
@@ -137,7 +143,7 @@ function render() {
     minigame = null;
     app.innerHTML = "";
     if (!inRoom) {
-      app.append(titleScreen());
+      app.append(state.view === "cases" ? casesScreen() : titleScreen());
       return;
     }
     app.append(
@@ -169,13 +175,15 @@ function renderTopbar() {
   const p = state.phase;
   const roundText = "round" in p ? ` ${p.round}/${p.totalRounds}` : "";
   bar.innerHTML = `
-    <div class="room">部屋 <strong>${esc(state.code ?? "")}</strong> <span class="phase">${phaseLabel[p.kind]}${roundText}</span>
+    <div class="room">${
+      state.solo ? `事件ファイル${state.solo.id} <strong>${esc(state.solo.title)}</strong>` : `部屋 <strong>${esc(state.code ?? "")}</strong>`
+    } <span class="phase">${phaseLabel[p.kind]}${roundText}</span>
       ${state.status !== "open" ? `<span class="conn-warn">再接続中…</span>` : ""}</div>
     <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}"></div>
     <ul class="players">${state.players
       .map(
         (pl) =>
-          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost ? "👑" : ""}${esc(pl.name)} <b>${pl.score}</b></li>`,
+          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
   tickTimer();
@@ -247,6 +255,7 @@ function titleScreen(): HTMLElement {
     <div class="title-actions">
       <button class="create primary">部屋を作る</button>
       <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">参加する</button></div>
+      <button class="solo">1人で遊ぶ(事件ファイル)</button>
     </div>
     <details class="server"><summary>サーバー設定</summary>
       <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
@@ -263,6 +272,7 @@ function titleScreen(): HTMLElement {
     }
     localStorage.setItem("km.name", name);
     state.error = null;
+    state.solo = null;
     state.code = code;
     state.conn = new Connection(code, name, onServer, (s) => {
       state.status = s;
@@ -288,8 +298,79 @@ function titleScreen(): HTMLElement {
     if (codeInput.value.length === 4) enter(codeInput.value);
     else codeInput.focus();
   });
+  root.querySelector(".solo")!.addEventListener("click", () => {
+    if (!nameInput.value.trim()) return nameInput.focus();
+    localStorage.setItem("km.name", nameInput.value.trim());
+    state.view = "cases";
+    state.error = null;
+    render();
+  });
   root.querySelector(".save-server")!.addEventListener("click", () => {
     setServerUrl(root.querySelector<HTMLInputElement>(".server-url")!.value);
+  });
+  return root;
+}
+
+// ---------------- 1人モード ----------------
+
+interface SoloRecord {
+  solved: boolean;
+  stars: number; // 犯人・盗品・ミニゲーム合計1位で最大3
+}
+
+function loadProgress(): Record<number, SoloRecord> {
+  try {
+    return JSON.parse(localStorage.getItem("km.solo.progress") ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveProgress(id: number, rec: SoloRecord) {
+  const all = loadProgress();
+  const prev = all[id];
+  all[id] = { solved: rec.solved || !!prev?.solved, stars: Math.max(rec.stars, prev?.stars ?? 0) };
+  localStorage.setItem("km.solo.progress", JSON.stringify(all));
+}
+
+function startSolo(def: CaseFileDef) {
+  state.conn?.close();
+  state.solo = def;
+  state.code = `#${def.id}`;
+  state.error = null;
+  screenKey = "";
+  const name = localStorage.getItem("km.name") || "探偵";
+  state.conn = new LocalConnection(def, name, onServer, (st) => (state.status = st));
+  state.conn.connect();
+  render();
+}
+
+function casesScreen(): HTMLElement {
+  const progress = loadProgress();
+  const root = el(`<div class="cases-screen">
+    <h2>事件ファイル</h2>
+    <p class="muted">CPUのライバル探偵2人と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p>
+    <div class="case-list"></div>
+    <button class="back">タイトルへ戻る</button>
+  </div>`);
+  const list = root.querySelector(".case-list")!;
+  CASE_FILES.forEach((def, i) => {
+    const rec = progress[def.id];
+    // 前の事件を解決すると次が開く
+    const locked = i > 0 && !progress[CASE_FILES[i - 1].id]?.solved;
+    const b = el(`<button class="case-card ${rec?.solved ? "solved" : ""}" ${locked ? "disabled" : ""}>
+      <div class="case-no">FILE ${def.id}</div>
+      <div class="case-title">${esc(def.title)}</div>
+      <div class="case-intro small">${locked ? "前の事件を解決すると開きます" : esc(def.intro)}</div>
+      <div class="case-meta small">ライバル: ${def.rivals.map((r) => esc(r.name)).join("、")}</div>
+      <div class="case-stars">${rec ? "★".repeat(rec.stars) + "☆".repeat(3 - rec.stars) : ""}${rec?.solved ? " 解決済み" : ""}</div>
+    </button>`);
+    b.addEventListener("click", () => startSolo(def));
+    list.append(b);
+  });
+  root.querySelector(".back")!.addEventListener("click", () => {
+    state.view = "title";
+    render();
   });
   return root;
 }
@@ -361,7 +442,7 @@ function lobbyScreen(): HTMLElement {
     <ul class="lobby-players">${state.players.map((p) => `<li>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.myId ? "(あなた)" : ""}</li>`).join("")}</ul>
     ${
       isHost
-        ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(試作では1人モードの専用ルールはまだありません)</p>`
+        ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(CPUと遊ぶならタイトルの「1人で遊ぶ」へ)</p>`
         : `<p class="muted">ホストが始めるのを待っています…</p>`
     }
   </div>`);
@@ -372,6 +453,7 @@ function lobbyScreen(): HTMLElement {
 function introScreen(): HTMLElement {
   const root = el(`<div class="intro">
     <div class="notice">予告状<br/><span>今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗</span></div>
+    ${state.solo ? `<p class="case-lead">事件ファイル${state.solo.id}「${esc(state.solo.title)}」 ── ${esc(state.solo.intro)}</p>` : ""}
     <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。</p>
     <div class="guest-gallery">${state.guests
       .map(
@@ -461,6 +543,20 @@ function accusationScreen(): HTMLElement {
 }
 
 function finaleActions(): HTMLElement {
+  if (state.solo) {
+    const def = state.solo;
+    const root = el(`<div class="finale-actions"><button class="retry primary">もう一度この事件に挑む</button><button class="to-cases">事件ファイル一覧へ</button></div>`);
+    root.querySelector(".retry")!.addEventListener("click", () => startSolo(def));
+    root.querySelector(".to-cases")!.addEventListener("click", () => {
+      state.conn?.close();
+      state.conn = null;
+      state.code = null;
+      state.solo = null;
+      state.view = "cases";
+      render();
+    });
+    return root;
+  }
   const root = el(`<div class="finale-actions">${
     me()?.isHost ? `<button class="rematch primary">もう一度遊ぶ</button>` : `<p class="muted">ホストが次のゲームを始めるのを待っています</p>`
   }<button class="leave">タイトルへ戻る</button></div>`);
@@ -472,6 +568,16 @@ function finaleActions(): HTMLElement {
     render();
   });
   return root;
+}
+
+function soloVerdict(f: FinaleResult): string {
+  if (!state.solo) return "";
+  const mine = f.accusations.find((a) => a.playerId === state.myId);
+  const solved = mine?.guestId === f.culpritId;
+  const stars = Number(solved) + Number(mine?.treasureId === f.treasureId) + Number(f.finalScores[0]?.playerId === state.myId);
+  saveProgress(state.solo.id, { solved, stars });
+  return `<div class="verdict ${solved ? "ok" : "ng"}">${solved ? "事件解決!" : "怪盗に逃げられた…"} <span class="stars">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</span>
+    <p class="small muted">★は 犯人を当てる / 盗品を当てる / 総合1位 で1つずつ。${solved ? "次の事件ファイルが開きました。" : "犯人を当てると次の事件ファイルが開きます。"}</p></div>`;
 }
 
 function finaleScreen(): HTMLElement {
@@ -496,6 +602,7 @@ function finaleScreen(): HTMLElement {
     <h3>最終得点</h3>
     <ol class="final-scores">${f.finalScores.map((s) => `<li>${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>
     ${winner ? `<p class="winner">名探偵は ${esc(winner.name)}!</p>` : ""}
+    ${soloVerdict(f)}
   </div>`);
   root.append(finaleActions());
   return root;

@@ -62,6 +62,7 @@ interface Player {
   score: number;
   clues: Clue[];
   knowledge: Knowledge;
+  cpu?: { skill: number }; // 1人モードのライバル探偵(0～1、高いほど速く正確)
 }
 
 interface Submission {
@@ -83,12 +84,18 @@ export class Game {
   private pendingNext: (() => void) | null = null;
   private ready = new Set<string>();
   private rounds: MinigameKind[] = [];
+  private cpuTimers: (() => void)[] = [];
 
   constructor(
     readonly roomCode: string,
     private io: GameIO,
     private timings: Timings = DEFAULT_TIMINGS,
   ) {}
+
+  private send(playerId: string, msg: ServerMsg) {
+    if (this.players.get(playerId)?.cpu) return;
+    this.io.send(playerId, msg);
+  }
 
   // ---- 接続 ----
 
@@ -120,13 +127,13 @@ export class Game {
   resendState(playerId: string) {
     const p = this.players.get(playerId);
     if (!p) return;
-    this.io.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.roomCode });
+    this.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.roomCode });
     this.broadcastRoom();
-    if (p.clues.length > 0) this.io.send(p.id, { t: "clues", clues: p.clues });
+    if (p.clues.length > 0) this.send(p.id, { t: "clues", clues: p.clues });
     if (this.phase.kind === "minigame" && this.puzzle) {
-      this.io.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
+      this.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
     }
-    if (this.phase.kind === "finale" && this.lastFinale) this.io.send(p.id, { t: "finale", result: this.lastFinale });
+    if (this.phase.kind === "finale" && this.lastFinale) this.send(p.id, { t: "finale", result: this.lastFinale });
   }
 
   leave(playerId: string) {
@@ -138,12 +145,38 @@ export class Game {
     this.checkEarlyEnd();
   }
 
+  /** 1人モード用: CPUのライバル探偵を加える(待合室でのみ) */
+  addCpu(name: string, skill: number): string | null {
+    if (this.phase.kind !== "lobby" || this.players.size >= MAX_PLAYERS) return null;
+    const id = this.io.newId();
+    this.players.set(id, {
+      id,
+      name,
+      connected: true,
+      joinedAt: this.io.now() + 1_000_000, // ホストにはならない
+      score: 0,
+      clues: [],
+      knowledge: newKnowledge(),
+      cpu: { skill: Math.max(0, Math.min(1, skill)) },
+    });
+    this.broadcastRoom();
+    return id;
+  }
+
+  private cpus(): Player[] {
+    return [...this.players.values()].filter((p) => p.cpu);
+  }
+
+  private afterCpu(ms: number, fn: () => void) {
+    this.cpuTimers.push(this.io.setTimer(ms, fn));
+  }
+
   get playerCount(): number {
     return [...this.players.values()].filter((p) => p.connected).length;
   }
 
   private hostId(): string | null {
-    const ps = [...this.players.values()].filter((p) => p.connected).sort((a, b) => a.joinedAt - b.joinedAt);
+    const ps = [...this.players.values()].filter((p) => p.connected && !p.cpu).sort((a, b) => a.joinedAt - b.joinedAt);
     return ps[0]?.id ?? null;
   }
 
@@ -188,8 +221,12 @@ export class Game {
   private setPhase(phase: Phase, durationMs: number | null, next: (() => void) | null) {
     this.cancelTimer?.();
     this.cancelTimer = null;
+    this.cpuTimers.forEach((c) => c());
+    this.cpuTimers = [];
     this.phase = phase;
     this.ready.clear();
+    // CPUはいつでも準備OK
+    if (phase.kind === "intro" || phase.kind === "roundResult") this.cpus().forEach((p) => this.ready.add(p.id));
     this.pendingNext = next;
     if (durationMs !== null && next) this.cancelTimer = this.io.setTimer(durationMs, next);
     this.broadcastRoom();
@@ -239,7 +276,16 @@ export class Game {
       () => this.endRound(),
     );
     for (const p of this.players.values()) {
-      if (p.connected) this.io.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
+      if (p.connected) this.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
+    }
+    for (const cpu of this.cpus()) {
+      // うまい探偵ほど速く、まちがえにくい。たまに時間切れになる
+      const skill = cpu.cpu!.skill;
+      if (this.io.rng() < 0.25 * (1 - skill)) continue;
+      const base = 60_000 - 45_000 * skill;
+      const t = Math.round(base * (0.7 + this.io.rng() * 0.6));
+      const answer = gen.answer;
+      if (t < this.timings.minigameMs) this.afterCpu(t, () => this.onAnswer(cpu, round, answer, t));
     }
   }
 
@@ -253,12 +299,12 @@ export class Game {
       const safeElapsed = Math.max(0, Math.min(Number(elapsedMs) || 0, this.timings.minigameMs));
       sub.timeMs = safeElapsed + sub.penaltyMs;
       this.submissions.set(p.id, sub);
-      this.io.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
+      this.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
       this.checkEarlyEnd();
     } else {
       sub.penaltyMs += this.timings.wrongPenaltyMs;
       this.submissions.set(p.id, sub);
-      this.io.send(p.id, { t: "answerResult", correct: false, penaltyMs: sub.penaltyMs });
+      this.send(p.id, { t: "answerResult", correct: false, penaltyMs: sub.penaltyMs });
     }
   }
 
@@ -280,7 +326,7 @@ export class Game {
     const all = [...this.players.values()];
     const ranked = all
       .map((p) => ({ p, sub: this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 } }))
-      .sort((a, b) => Number(b.sub.solved) - Number(a.sub.solved) || a.sub.timeMs - b.sub.timeMs);
+      .sort((a, b) => Number(b.sub.solved) - Number(a.sub.solved) || (a.sub.solved ? a.sub.timeMs - b.sub.timeMs : 0));
 
     const n = ranked.length;
     const ranking: RoundRanking[] = ranked.map(({ p, sub }, i) => {
@@ -299,7 +345,7 @@ export class Game {
       const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round);
       p.clues.push(clue);
       if (p.connected)
-        this.io.send(p.id, {
+        this.send(p.id, {
           t: "roundResult",
           round,
           // Infinity は JSON にできないので -1 にする
@@ -319,6 +365,21 @@ export class Game {
     this.accusations.clear();
     const endsAt = this.io.now() + this.timings.accusationMs;
     this.setPhase({ kind: "accusation", endsAt }, this.timings.accusationMs, () => this.finish());
+    for (const cpu of this.cpus()) {
+      this.afterCpu(2000 + Math.round(this.io.rng() * 4000), () => {
+        if (this.phase.kind !== "accusation" || !this.caseFile) return;
+        // 手がかりで消せなかった候補から選ぶ
+        const k = cpu.knowledge;
+        const guests = this.caseFile.guests.filter((g) => !k.eliminatedGuests.has(g.id));
+        const treasures = this.caseFile.treasures.filter((t) => !k.eliminatedTreasures.has(t.id));
+        this.accusations.set(cpu.id, {
+          guestId: guests[Math.floor(this.io.rng() * guests.length)].id,
+          treasureId: treasures[Math.floor(this.io.rng() * treasures.length)].id,
+        });
+        this.broadcastRoom();
+        this.checkEarlyEnd();
+      });
+    }
   }
 
   private finish() {
@@ -342,7 +403,7 @@ export class Game {
     };
     this.lastFinale = result;
     this.setPhase({ kind: "finale" }, null, null);
-    for (const p of this.players.values()) if (p.connected) this.io.send(p.id, { t: "finale", result });
+    for (const p of this.players.values()) if (p.connected) this.send(p.id, { t: "finale", result });
   }
 
   private resetToLobby() {
@@ -358,7 +419,7 @@ export class Game {
     const host = this.hostId();
     const players: PlayerInfo[] = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => ({ id: p.id, name: p.name, connected: p.connected, isHost: p.id === host, score: p.score }));
+      .map((p) => ({ id: p.id, name: p.name, connected: p.connected, isHost: p.id === host, score: p.score, cpu: !!p.cpu }));
     // 犯人と盗品は送らない。招待客の見た目と盗品の候補だけ送る
     const msg: ServerMsg = {
       t: "room",
@@ -370,7 +431,7 @@ export class Game {
       readyIds: [...this.ready],
       serverTime: this.io.now(),
     };
-    for (const p of this.players.values()) if (p.connected) this.io.send(p.id, msg);
+    for (const p of this.players.values()) if (p.connected) this.send(p.id, msg);
   }
 
   // テスト用

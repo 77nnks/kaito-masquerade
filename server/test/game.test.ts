@@ -190,7 +190,8 @@ describe("追加のミニゲーム", () => {
 function setup(timings?: Partial<Timings>) {
   const inbox = new Map<string, ServerMsg[]>();
   let now = 1_000_000;
-  let timer: { at: number; fn: () => void } | null = null;
+  // 複数のタイマーを時刻順に持つ(CPUの行動もタイマーで動く)
+  let timers: { at: number; fn: () => void }[] = [];
   let idSeq = 0;
   const game = new Game(
     "ABCD",
@@ -199,9 +200,9 @@ function setup(timings?: Partial<Timings>) {
       now: () => now,
       setTimer: (ms, fn) => {
         const t = { at: now + ms, fn };
-        timer = t;
+        timers.push(t);
         return () => {
-          if (timer === t) timer = null;
+          timers = timers.filter((x) => x !== t);
         };
       },
       rng: seededRng(42),
@@ -209,11 +210,12 @@ function setup(timings?: Partial<Timings>) {
     },
     { introMs: 1000, minigameMs: 60_000, roundResultMs: 1000, accusationMs: 30_000, wrongPenaltyMs: 5000, ...timings },
   );
+  /** 一番早いタイマーを1つ進める */
   const advance = () => {
-    const t = timer;
+    timers.sort((a, b) => a.at - b.at);
+    const t = timers.shift();
     if (!t) throw new Error("タイマーがありません");
     now = t.at;
-    timer = null;
     t.fn();
   };
   const last = <T extends ServerMsg["t"]>(id: string, t: T) =>
@@ -324,6 +326,37 @@ describe("ゲームの進行", () => {
     // ミニゲーム中の準備OKは無視される
     game.handle(a, { t: "ready" });
     expect(last(a, "room")?.readyIds).toEqual([]);
+  });
+
+  it("1人モード: CPUのライバル2人と最後まで遊べる", () => {
+    const { game, advance, last } = setup();
+    const me = game.join("のん") as string;
+    expect(game.addCpu("ミナト", 0.3)).toBeTruthy();
+    expect(game.addCpu("ヴェラ", 0.9)).toBeTruthy();
+    game.resendState(me);
+    expect(last(me, "room")?.players.map((p) => [p.isHost, p.cpu])).toEqual([
+      [true, false],
+      [false, true],
+      [false, true],
+    ]);
+    game.handle(me, { t: "start" });
+    // CPUは常に準備OKなので、自分が押せば進む
+    game.handle(me, { t: "ready" });
+    for (let round = 1; round <= 4; round++) {
+      expect(game._debug.phase).toMatchObject({ kind: "minigame", round });
+      // 自分は答えず、CPUの行動と時間切れだけで進める
+      while (game._debug.phase.kind === "minigame") advance();
+      const res = last(me, "roundResult")!;
+      expect(res.ranking).toHaveLength(3);
+      const mine = res.ranking.find((r) => r.name === "のん")!;
+      expect(mine).toMatchObject({ solved: false, points: 0, clueKind: "rumor" }); // 時間切れはうわさ話
+      game.handle(me, { t: "ready" });
+    }
+    expect(game._debug.phase.kind).toBe("accusation");
+    while (game._debug.accusations.size < 2) advance(); // CPUが告発する
+    game.handle(me, { t: "accuse", guestId: 0, treasureId: 0 });
+    expect(game._debug.phase.kind).toBe("finale");
+    expect(last(me, "finale")!.result.accusations).toHaveLength(3);
   });
 
   it("5人目は入れない", () => {
