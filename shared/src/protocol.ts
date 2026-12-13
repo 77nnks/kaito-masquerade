@@ -28,7 +28,17 @@ export interface Clue {
   round: number;
 }
 
-export type MinigameKind = "testimony" | "fingerprint" | "cipher" | "camera" | "safe" | "footprints";
+export type MinigameKind =
+  | "testimony"
+  | "fingerprint"
+  | "cipher"
+  | "camera"
+  | "safe"
+  | "footprints"
+  | "wiring"
+  | "seating"
+  | "clock"
+  | "password";
 
 // --- ミニゲームの問題(正解は含まない) ---
 
@@ -76,6 +86,42 @@ export interface SafePuzzle {
   feel: number[][];
 }
 
+// 配電盤の修理: 回路のタイルを回して、電源から全部のランプに電気を通す。
+// tiles[i] はつながる向きのビット(北1・東2・南4・西8)。答えは各タイルを右に回した回数を "," でつないだもの。
+// つながっていれば正解(作ったときの答えと同じでなくてよい)
+export interface WiringPuzzle {
+  kind: "wiring";
+  cols: number;
+  rows: number;
+  tiles: number[];
+  source: number;
+  lamps: number[];
+}
+
+// 席次表の推理: 証言どおりに招待客を席に並べる。答えは左の席から順に people の番号を "," でつないだもの
+export interface SeatingPuzzle {
+  kind: "seating";
+  people: string[];
+  clues: string[];
+}
+
+// 時計塔の針: 証言をつないで、ある出来事の時刻に時計の針を合わせる。答えは 0時からの分(12時間で割った余り)
+export interface ClockPuzzle {
+  kind: "clock";
+  statements: string[];
+  question: string;
+}
+
+// 怪盗の合言葉: 仮面の色の並びを当てる。送るたびに「位置も色も同じ数(hit)・色だけ合う数(blow)」が返る
+export interface PasswordPuzzle {
+  kind: "password";
+  slots: number;
+  colors: number; // 使う色の数(PASSWORD_COLORS の先頭から)
+}
+
+export const PASSWORD_COLORS = ["#d6304a", "#3a7bd5", "#e0b23c", "#3fae6a", "#f2efe6", "#9b59d0", "#e07b39"];
+export const PASSWORD_COLOR_LABEL = ["赤", "青", "金", "緑", "白", "紫", "橙"];
+
 export type ShoeKind = "pointed" | "heel" | "boot" | "slipper";
 
 // 足跡をたどれ: 現場の部屋から怪盗の靴跡を順にたどり、最後にたどり着いた部屋を選ぶ
@@ -89,7 +135,17 @@ export interface FootprintsPuzzle {
   trails: { from: number; to: number; shoe: ShoeKind }[];
 }
 
-export type Puzzle = TestimonyPuzzle | FingerprintPuzzle | CipherPuzzle | CameraPuzzle | SafePuzzle | FootprintsPuzzle;
+export type Puzzle =
+  | TestimonyPuzzle
+  | FingerprintPuzzle
+  | CipherPuzzle
+  | CameraPuzzle
+  | SafePuzzle
+  | FootprintsPuzzle
+  | WiringPuzzle
+  | SeatingPuzzle
+  | ClockPuzzle
+  | PasswordPuzzle;
 
 // --- ロビー・進行 ---
 
@@ -143,7 +199,7 @@ export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
-  | { t: "answerResult"; correct: boolean; penaltyMs: number }
+  | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue }
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
@@ -172,6 +228,10 @@ export const MINIGAME_LABEL: Record<MinigameKind, string> = {
   camera: "防犯カメラの記憶",
   safe: "金庫破り",
   footprints: "足跡をたどれ",
+  wiring: "配電盤の修理",
+  seating: "席次表の推理",
+  clock: "時計塔の針",
+  password: "怪盗の合言葉",
 };
 
 export const SHOE_LABEL: Record<ShoeKind, string> = {

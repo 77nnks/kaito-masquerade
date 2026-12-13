@@ -14,11 +14,19 @@ import {
   type ShoeKind,
   type TestimonyPuzzle,
 } from "../../../shared/src/protocol";
+import { generateClock, generatePassword, generateSeating, generateWiring } from "./minigames2";
 import { type Rng, pick, randInt, shuffle } from "./rng";
 
 export interface Generated<P> {
   puzzle: P;
+  /** 正解(CPUはこれを送る) */
   answer: number | string;
+  /** 正解がいくつもありうるゲームの判定。省略時は answer と同じかどうか */
+  check?: (given: number | string) => boolean;
+  /** 不正解のたびに返すヒント(合言葉) */
+  feedback?: (given: number | string) => { hit: number; blow: number };
+  /** 不正解のペナルティ(省略時は部屋の設定) */
+  wrongPenaltyMs?: number;
 }
 
 // ---------------- 証言の食い違い ----------------
@@ -434,6 +442,18 @@ export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], le
       return generateSafe(rng, level);
     case "footprints":
       return generateFootprints(rng, level);
+    case "wiring":
+      return generateWiring(rng, level);
+    case "seating":
+      return generateSeating(
+        rng,
+        guests.map((g) => g.name),
+        level,
+      );
+    case "clock":
+      return generateClock(rng, level);
+    case "password":
+      return generatePassword(rng, level);
   }
 }
 

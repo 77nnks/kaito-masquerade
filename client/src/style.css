@@ -365,3 +365,60 @@ body.danger::before {
   animation: danger-pulse 1s ease-in-out infinite;
 }
 @keyframes danger-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+/* ================= 配電盤の修理 ================= */
+.wiring { display: grid; gap: 4px; justify-content: center; padding: 14px; margin: 0 auto; width: fit-content;
+  background: linear-gradient(180deg, #1c1626, #0e0a14); border: 2px solid var(--gold-lo); box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8), 0 8px 20px rgba(0, 0, 0, 0.5); }
+button.wire-tile { width: 72px; height: 72px; padding: 4px; clip-path: none; background: #120d1a; border: 1px solid #3a2f4a; border-radius: 4px; }
+button.wire-tile:hover:not(:disabled) { background: #1d1529; }
+.wire-tile svg { width: 100%; height: 100%; display: block; }
+.wire-tile .arms { transform-origin: 32px 32px; transition: transform 0.15s ease-out; }
+.wire-tile.lit { border-color: rgba(246, 220, 140, 0.5); }
+.wiring.solved { box-shadow: 0 0 40px rgba(246, 220, 140, 0.45); }
+.wire-count { text-align: center; color: var(--gold); letter-spacing: 0.1em; margin: 8px 0 0; }
+
+/* ================= 席次表の推理 ================= */
+.dining { margin: 10px auto; max-width: 760px; }
+.seat-row { display: flex; gap: 8px; justify-content: center; }
+button.seat { width: 110px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 6px 4px; clip-path: none;
+  background: linear-gradient(180deg, #3a0e1c, #200812); border: 1px solid var(--gold-lo); border-radius: 30px 30px 4px 4px; }
+button.seat.empty { border-style: dashed; opacity: 0.85; }
+.seat-no { font-size: 0.7em; color: var(--gold); letter-spacing: 0.1em; }
+.seat-name { font-size: 0.78em; line-height: 1.2; }
+.seat-hint { color: var(--muted); font-size: 0.8em; margin: auto 0; }
+.seat .guest-svg { background: radial-gradient(ellipse at 50% 40%, rgba(246, 220, 140, 0.25), transparent 70%); }
+.table-top { height: 26px; margin: 4px 20px 0; background: linear-gradient(180deg, #efe4c9, #c9b993); border: 2px solid #8a6a26; border-radius: 4px; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.6); }
+.dining.solved .table-top { box-shadow: 0 0 30px rgba(87, 196, 138, 0.6); }
+.seat-pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0; min-height: 60px; }
+button.seat-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; }
+.lifted { outline: 2px solid var(--gold-hi); transform: translateY(-4px); box-shadow: 0 6px 16px rgba(246, 220, 140, 0.35); }
+
+/* ================= 時計塔の針 ================= */
+.clock-wrap { display: flex; gap: 28px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.clock-face { width: 260px; height: 260px; cursor: grab; touch-action: none; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6)); }
+.clock-face:active { cursor: grabbing; }
+.clock-face .hour, .clock-face .minute { transform-origin: 100px 100px; transition: transform 0.12s ease-out; }
+.clock-face.solved { filter: drop-shadow(0 0 24px rgba(87, 196, 138, 0.7)); }
+.clock-side { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.clock-readout { font-family: var(--latin); font-size: 1.8em; color: var(--gold-hi); letter-spacing: 0.08em; }
+.clock-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.clock-q { font-weight: 700; color: var(--wine); margin: 8px 0 4px; }
+
+/* ================= 怪盗の合言葉 ================= */
+.pw-wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
+.pw-main { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 22px;
+  background: radial-gradient(circle at 50% 50%, #2a2236, #120d1a 75%); border: 2px solid var(--gold-lo); border-radius: 50% / 18%; }
+.pw-slots { display: flex; gap: 8px; }
+button.pw-slot { width: 64px; height: 52px; padding: 0; clip-path: none; border-radius: 8px; background: #0e0a14; font-family: var(--latin); color: var(--muted); }
+.pw-palette { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 360px; }
+button.pw-color { display: flex; flex-direction: column; align-items: center; padding: 4px 8px; clip-path: none; border-radius: 6px; }
+.pw-color small { font-size: 0.7em; color: var(--muted); }
+.pw-history { min-width: 260px; }
+.pw-history h4 { margin: 0 0 6px; color: var(--gold); letter-spacing: 0.15em; }
+.pw-log { list-style: none; padding: 0; margin: 0; max-height: 300px; overflow: auto; }
+.pw-log li { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid rgba(217, 180, 90, 0.2); }
+.pw-n { width: 22px; color: var(--muted); font-family: var(--latin); }
+.pw-fb { margin-left: 10px; letter-spacing: 0.1em; }
+.hit { color: var(--gold-hi); }
+.blow { color: #c9c1d8; }
+.pw-actions { display: flex; gap: 10px; }

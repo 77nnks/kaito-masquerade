@@ -95,6 +95,10 @@ const MINIGAME_ROOM: Record<MinigameKind, Room> = {
   camera: "monitor",
   safe: "vault",
   footprints: "garden",
+  wiring: "monitor",
+  seating: "dining",
+  clock: "clocktower",
+  password: "vault",
 };
 
 function roomFor(): Room {
@@ -160,7 +164,7 @@ function onServer(msg: ServerMsg) {
       state.puzzle = { round: msg.round, puzzle: msg.puzzle };
       break;
     case "answerResult":
-      minigame?.onResult(msg.correct, msg.penaltyMs);
+      minigame?.onResult(msg.correct, msg.penaltyMs, msg.feedback);
       answerEffect(msg.correct);
       return;
     case "roundResult":

@@ -14,7 +14,7 @@ import type {
 } from "../../../shared/src/protocol";
 import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
 import { type CaseFile, type Knowledge, generateCase, makeClue, newKnowledge } from "./case";
-import { checkAnswer, generatePuzzle } from "./minigames";
+import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
 export interface GameIO {
@@ -42,8 +42,19 @@ export const DEFAULT_TIMINGS: Timings = {
 };
 
 export const MAX_PLAYERS = 4;
-export const ALL_MINIGAMES: MinigameKind[] = ["testimony", "fingerprint", "cipher", "camera", "safe", "footprints"];
-export const ROUNDS_PER_GAME = 4; // 6本の中から毎回ちがう4本を選ぶ
+export const ALL_MINIGAMES: MinigameKind[] = [
+  "testimony",
+  "fingerprint",
+  "cipher",
+  "camera",
+  "safe",
+  "footprints",
+  "wiring",
+  "seating",
+  "clock",
+  "password",
+];
+export const ROUNDS_PER_GAME = 4; // 10本の中から毎回ちがう4本を選ぶ
 const RANK_POINTS = [3, 2, 1, 0]; // ミニゲームの順位点(仮)
 const SCORE_CULPRIT = 10;
 const SCORE_TREASURE = 5;
@@ -79,6 +90,7 @@ export class Game {
   private ready = new Set<string>();
   private rounds: MinigameKind[] = [];
   private difficulty: Difficulty = "normal";
+  private gen: Generated<Puzzle> | null = null;
   private cpuTimers: (() => void)[] = [];
 
   constructor(
@@ -257,6 +269,7 @@ export class Game {
     const gen = generatePuzzle(game, rng, guests, level);
     this.puzzle = gen.puzzle;
     this.answer = gen.answer;
+    this.gen = gen;
     this.submissions.clear();
     const endsAt = this.io.now() + this.timings.minigameMs;
     this.setPhase(
@@ -282,7 +295,9 @@ export class Game {
     if (this.phase.kind !== "minigame" || this.phase.round !== round || this.answer === null) return;
     const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
     if (sub.solved) return;
-    if (checkAnswer(this.answer, given)) {
+    const gen = this.gen;
+    const correct = gen?.check ? gen.check(given) : checkAnswer(this.answer, given);
+    if (correct) {
       sub.solved = true;
       // 時間は各自のPCで測った値を信用する(身内用なので不正対策はしない)
       const safeElapsed = Math.max(0, Math.min(Number(elapsedMs) || 0, this.timings.minigameMs));
@@ -291,9 +306,10 @@ export class Game {
       this.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
       this.checkEarlyEnd();
     } else {
-      sub.penaltyMs += this.timings.wrongPenaltyMs;
+      sub.penaltyMs += gen?.wrongPenaltyMs ?? this.timings.wrongPenaltyMs;
       this.submissions.set(p.id, sub);
-      this.send(p.id, { t: "answerResult", correct: false, penaltyMs: sub.penaltyMs });
+      const feedback = gen?.feedback?.(given);
+      this.send(p.id, { t: "answerResult", correct: false, penaltyMs: sub.penaltyMs, ...(feedback ? { feedback } : {}) });
     }
   }
 
@@ -345,6 +361,7 @@ export class Game {
 
     this.puzzle = null;
     this.answer = null;
+    this.gen = null;
     const endsAt = this.io.now() + this.timings.roundResultMs;
     const next = round < this.rounds.length ? () => this.startRound(round + 1) : () => this.startAccusation();
     this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt }, this.timings.roundResultMs, next);

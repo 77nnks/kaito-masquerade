@@ -14,16 +14,21 @@ shared/src/protocol.ts   通信メッセージの型(クライアントとサー
 shared/src/cases.ts      1人モードの事件ファイル(物語とライバルの強さ)
 server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
-  src/game/game.ts       1部屋分の進行(ロビー→開幕→捜査×3→告発→結末)
+  src/game/game.ts       1部屋分の進行(ロビー→開幕→捜査×4→告発→結末)、難しさの段階
   src/game/case.ts       招待客・犯人・盗品の生成と手がかり作成
-  src/game/minigames.ts  ミニゲーム6種類の問題生成
+  src/game/minigames.ts  ミニゲームの問題生成(最初の6種類)と段階(★1～3)ごとの調整
+  src/game/minigames2.ts 追加の4種類(配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉)
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
 client/                  Tauri アプリ
   src/main.ts            画面の切り替えと各画面
   src/local.ts           1人モード(サーバーを使わず server/src/game を手元で動かす)
   src/minigames.ts       証言の食い違い / 指紋照合 / 暗号解読 / 防犯カメラの記憶 / 金庫破り / 足跡をたどれ
-  src/art.ts             招待客のシルエットと指紋のSVG
+  src/minigames2.ts      配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉
+  src/guests.ts          招待客12人の影絵(推理の特徴は必ず見える位置に描く)
+  src/rooms.ts           館の部屋の背景(ミニゲームごとに切り替え)
+  src/art.ts             タイトル画・指紋・盗品の絵
+  src/sfx.ts, assets.ts  効果音(合成)と、生成画像・録音への差し替え(public/assets/manifest.json)
   src-tauri/             Rust 側(ウィンドウを開くだけ)
 ```
 
@@ -64,8 +69,10 @@ npm run typecheck
 
 ## 試作の範囲と今後
 
-試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム6種類(毎回4本を選んで4ラウンド)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む、1人モード(事件ファイル5件)。
+試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム10種類(毎回4本を選んで4ラウンド、難しさ3段階)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む、1人モード(事件ファイル5件)。
 
-まだないもの: 情報交換フェーズ、早期告発、内通者モード、音。
+まだないもの: 情報交換フェーズ、早期告発、内通者モード。
+
+絵や効果音を画像生成・録音に差し替える手順とプロンプトは `docs/art-prompts.md` にあります。
 
 時間や得点の数字は `server/src/game/game.ts` の `DEFAULT_TIMINGS` などにまとめてあり、試作で調整する前提の仮の値です。

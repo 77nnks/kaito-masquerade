@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
 import { generateCase, makeClue, newKnowledge } from "../src/game/case";
+import {
+  _permutations,
+  _seatHolds,
+  checkWiring,
+  clockText,
+  generateClock,
+  generatePassword,
+  generateSeating,
+  generateWiring,
+  passwordFeedback,
+  poweredTiles,
+  rotateMask,
+} from "../src/game/minigames2";
 import { Game, type Timings } from "../src/game/game";
 import {
   _factsConsistent,
@@ -287,6 +300,131 @@ describe("難しさの段階", () => {
   });
 });
 
+describe("新しいミニゲーム", () => {
+  const LEVELS = [1, 2, 3] as const;
+
+  it("配電盤: 答えどおりに回すと全部のランプが点き、最初は点いていない", () => {
+    expect(rotateMask(1, 1)).toBe(2); // 北 → 東
+    expect(rotateMask(8, 1)).toBe(1); // 西 → 北
+    expect(rotateMask(5, -1)).toBe(10);
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer, check } = generateWiring(seededRng(s), level);
+        expect(puzzle.tiles).toHaveLength(puzzle.cols * puzzle.rows);
+        expect(puzzle.lamps.length).toBe({ 1: 2, 2: 3, 3: 4 }[level]);
+        expect(puzzle.lamps).not.toContain(puzzle.source);
+        expect(check!(answer)).toBe(true);
+        expect(check!(puzzle.tiles.map(() => 0).join(","))).toBe(false);
+        expect(check!("WRONG")).toBe(false);
+        // 答えで回すと、木なので全タイルに電気が届く
+        const rot = String(answer).split(",").map(Number);
+        const lit = poweredTiles(puzzle.cols, puzzle.rows, puzzle.tiles.map((m, i) => rotateMask(m, rot[i])), puzzle.source);
+        expect(lit.size).toBe(puzzle.tiles.length);
+      }
+    }
+  });
+
+  it("配電盤: 4回まわしても同じ、別の回し方でもつながれば正解", () => {
+    const { puzzle, answer } = generateWiring(seededRng(7), 2);
+    const plus4 = String(answer)
+      .split(",")
+      .map((r) => Number(r) + 4)
+      .join(",");
+    expect(checkWiring(puzzle, plus4)).toBe(true);
+  });
+
+  it("席次表: 証言を満たす並びはひとつだけで、余分な証言はない", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 60; s++) {
+        const rng = seededRng(s);
+        const names = generateCase(rng).guests.map((g) => g.name);
+        const { puzzle, answer, check, debug } = generateSeating(rng, names, level);
+        const n = { 1: 4, 2: 5, 3: 6 }[level];
+        expect(puzzle.people).toHaveLength(n);
+        expect(puzzle.clues).toHaveLength(debug.clues.length);
+        const all = _permutations(n);
+        const fits = all.filter((o) => debug.clues.every((c) => _seatHolds(c, o)));
+        expect(fits.map((o) => o.join(","))).toEqual([answer]);
+        expect(check!(answer)).toBe(true);
+        expect(check!("0,0,0,0")).toBe(false);
+        // どの証言を消しても答えがひとつに決まらなくなる
+        for (const c of debug.clues) {
+          const rest = debug.clues.filter((x) => x !== c);
+          expect(all.filter((o) => rest.every((x) => _seatHolds(x, o))).length).toBeGreaterThan(1);
+        }
+        if (level === 3) expect(debug.clues.some((c) => c.k === "fixed")).toBe(false);
+      }
+    }
+  });
+
+  it("時計塔: 正解は5分刻みで、12時間ずれても同じ時刻とみなす", () => {
+    expect(clockText(20 * 60 + 40)).toBe("午後8時40分");
+    expect(clockText(21 * 60)).toBe("午後9時ちょうど");
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer, check } = generateClock(seededRng(s), level);
+        expect(Number(answer) % 5).toBe(0);
+        expect(Number(answer)).toBeGreaterThanOrEqual(0);
+        expect(Number(answer)).toBeLessThan(720);
+        expect(check!(answer)).toBe(true);
+        expect(check!(Number(answer) + 720)).toBe(true);
+        expect(check!(Number(answer) + 5)).toBe(false);
+        expect(puzzle.statements.length).toBeGreaterThanOrEqual(level === 1 ? 2 : 3);
+        expect(puzzle.statements.some((t) => /午後\d+時/.test(t))).toBe(true);
+      }
+    }
+  });
+
+  it("時計塔: 証言を順にたどると答えの時刻になる(書かれた文から計算)", () => {
+    for (let s = 0; s < 200; s++) {
+      const { puzzle, answer } = generateClock(seededRng(s), 3);
+      const toMin = (t: string) => {
+        const m = t.match(/(\d+)時間(?:(\d+)分)?|(\d+)分/)!;
+        return m[1] ? Number(m[1]) * 60 + Number(m[2] ?? 0) : Number(m[3]);
+      };
+      // 起点の時刻
+      const baseLine = puzzle.statements.find((t) => t.includes("執事の記録"))!;
+      const bm = baseLine.match(/^(.+)のは午後(\d+)時(ちょうど|(\d+)分)/)!;
+      const known = new Map<string, number>([[bm[1], (Number(bm[2]) % 12) * 60 + (bm[4] ? Number(bm[4]) : 0)]]);
+      // 何度か回して、分かる時刻を広げる
+      for (let k = 0; k < 6; k++) {
+        for (const t of puzzle.statements) {
+          let m = t.match(/^(.+)のは、(.+?)(\d+時間(?:\d+分)?|\d+分)(後だった|前のことだ|前だった)$/);
+          if (!m) continue;
+          const [, x, y, dur, kind] = m;
+          const d = toMin(dur);
+          if (kind === "後だった") {
+            if (known.has(y) && !known.has(x)) known.set(x, known.get(y)! + d);
+          } else if (kind === "前のことだ") {
+            if (known.has(y) && !known.has(x)) known.set(x, known.get(y)! - d);
+          } else {
+            // x は y の d分前 → y = x + d
+            if (known.has(x) && !known.has(y)) known.set(y, known.get(x)! + d);
+          }
+        }
+      }
+      const finalName = puzzle.question.replace(/時刻に、時計の針を合わせよ$/, "");
+      expect(((known.get(finalName)! % 720) + 720) % 720).toBe(answer);
+    }
+  });
+
+  it("合言葉: 色は重ならず、ヒントの数が正しい", () => {
+    expect(passwordFeedback([0, 1, 2, 3], [0, 2, 1, 5])).toEqual({ hit: 1, blow: 2 });
+    expect(passwordFeedback([0, 1, 2], [0, 1, 2])).toEqual({ hit: 3, blow: 0 });
+    for (const level of LEVELS) {
+      for (let s = 0; s < 50; s++) {
+        const { puzzle, answer, feedback, wrongPenaltyMs } = generatePassword(seededRng(s), level);
+        const code = String(answer).split("-").map(Number);
+        expect(code).toHaveLength(puzzle.slots);
+        expect(new Set(code).size).toBe(puzzle.slots);
+        expect(code.every((c) => c >= 0 && c < puzzle.colors)).toBe(true);
+        expect(feedback!(answer)).toEqual({ hit: puzzle.slots, blow: 0 });
+        expect(wrongPenaltyMs).toBe(3000);
+      }
+    }
+  });
+});
+
 // ---- ゲーム全体の流れ(タイマーは手動で進める) ----
 
 function setup(timings?: Partial<Timings>) {
@@ -370,7 +508,8 @@ describe("ゲームの進行", () => {
       expect(last(a, "puzzle")?.round).toBe(round);
       // a は1回まちがえてから正解、b は正解
       game.handle(a, { t: "answer", round, answer: typeof answer === "number" ? (answer + 1) % 5 : "WRONG", elapsedMs: 1000 });
-      expect(last(a, "answerResult")).toEqual({ t: "answerResult", correct: false, penaltyMs: 5000 });
+      // 合言葉だけはペナルティが軽い(何度も試すゲームのため)
+      expect(last(a, "answerResult")).toMatchObject({ t: "answerResult", correct: false, penaltyMs: game._debug.phase.kind === "minigame" && game._debug.phase.game === "password" ? 3000 : 5000 });
       game.handle(a, { t: "answer", round, answer, elapsedMs: 2000 });
       game.handle(b, { t: "answer", round, answer, elapsedMs: 4000 });
       // 全員正解したら時間切れを待たずに結果へ

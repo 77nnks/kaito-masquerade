@@ -2,7 +2,70 @@
 // 使い方: node scripts/smoke.mjs [http://localhost:8787]
 const base = process.argv[2] ?? "http://localhost:8787";
 
-function solve(puzzle, tried) {
+function permutation(n, k) {
+  // k 番目の並び(辞書順)
+  const items = Array.from({ length: n }, (_, i) => i);
+  const out = [];
+  let f = 1;
+  for (let i = 2; i < n; i++) f *= i;
+  for (let i = n - 1; i >= 0; i--) {
+    const j = Math.floor(k / f) % items.length;
+    out.push(items.splice(j, 1)[0]);
+    k %= f;
+    f = i > 0 ? f / i || 1 : 1;
+  }
+  return out;
+}
+
+function solveWiring(p) {
+  const rot = (m, k) => {
+    for (let i = 0; i < k; i++) m = ((m << 1) | (m >> 3)) & 15;
+    return m;
+  };
+  const res = new Array(p.tiles.length).fill(0);
+  const ok = (i, m) => {
+    const x = i % p.cols;
+    const y = Math.floor(i / p.cols);
+    if ((y === 0 && m & 1) || (x === p.cols - 1 && m & 2) || (y === p.rows - 1 && m & 4) || (x === 0 && m & 8)) return false;
+    if (y > 0 && !!(rot(p.tiles[i - p.cols], res[i - p.cols]) & 4) !== !!(m & 1)) return false;
+    if (x > 0 && !!(rot(p.tiles[i - 1], res[i - 1]) & 2) !== !!(m & 8)) return false;
+    return true;
+  };
+  const go = (i) => {
+    if (i === p.tiles.length) return true;
+    for (let k = 0; k < 4; k++)
+      if (ok(i, rot(p.tiles[i], k))) {
+        res[i] = k;
+        if (go(i + 1)) return true;
+      }
+    return false;
+  };
+  go(0);
+  return res.join(",");
+}
+
+function solvePassword(p, history) {
+  const all = [];
+  const rec = (cur) => {
+    if (cur.length === p.slots) return void all.push(cur);
+    for (let c = 0; c < p.colors; c++) if (!cur.includes(c)) rec([...cur, c]);
+  };
+  rec([]);
+  const fb = (a, g) => {
+    let hit = 0;
+    let blow = 0;
+    g.forEach((x, i) => (a[i] === x ? hit++ : a.includes(x) && blow++));
+    return [hit, blow];
+  };
+  const code = all.find((c) => history.every((h) => fb(c, h.guess).join() === [h.hit, h.blow].join()));
+  return code.join("-");
+}
+
+function solve(puzzle, tried, history = []) {
+  if (puzzle.kind === "wiring") return solveWiring(puzzle);
+  if (puzzle.kind === "seating") return permutation(puzzle.people.length, tried).join(","); // 総当たり
+  if (puzzle.kind === "clock") return tried * 5; // 総当たり
+  if (puzzle.kind === "password") return solvePassword(puzzle, history);
   if (puzzle.kind === "cipher") {
     const map = new Map(puzzle.table.map((r) => [r.symbol, r.letter]));
     return puzzle.encoded.map((s) => map.get(s)).join("");
@@ -32,7 +95,7 @@ function solve(puzzle, tried) {
 function player(name, code) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${base.replace(/^http/, "ws")}/rooms/${code}/ws`);
-    const p = { name, ws, msgs: [], tried: 0, puzzle: null, round: 0, guests: [], done: null };
+    const p = { name, ws, msgs: [], tried: 0, puzzle: null, round: 0, guests: [], done: null, history: [], last: null };
     p.done = new Promise((res) => (p.finish = res));
     ws.onopen = () => {
       ws.send(JSON.stringify({ t: "hello", name }));
@@ -54,13 +117,17 @@ function player(name, code) {
         p.puzzle = m.puzzle;
         p.round = m.round;
         p.tried = 0;
-        ws.send(JSON.stringify({ t: "answer", round: m.round, answer: solve(m.puzzle, 0), elapsedMs: 1500 }));
+        p.history = [];
+        p.last = solve(m.puzzle, 0, p.history);
+        ws.send(JSON.stringify({ t: "answer", round: m.round, answer: p.last, elapsedMs: 1500 }));
       }
       if (m.t === "answerResult" && !m.correct) {
         p.tried++;
-        ws.send(JSON.stringify({ t: "answer", round: p.round, answer: solve(p.puzzle, p.tried), elapsedMs: 2000 }));
+        if (m.feedback) p.history.push({ guess: String(p.last).split("-").map(Number), ...m.feedback });
+        p.last = solve(p.puzzle, p.tried, p.history);
+        ws.send(JSON.stringify({ t: "answer", round: p.round, answer: p.last, elapsedMs: 2000 }));
       }
-      if (m.t === "roundResult") console.log(`[${name}] 捜査${m.round}: ${m.clue.kind} 「${m.clue.text}」`);
+      if (m.t === "roundResult") console.log(`[${name}] 捜査${m.round}(${p.puzzle?.kind}, 試行${p.tried + 1}回): ${m.clue.kind} 「${m.clue.text}」`);
       if (m.t === "finale") p.finish(m.result);
     };
   });

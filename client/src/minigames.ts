@@ -1,4 +1,4 @@
-// ミニゲーム3本の画面。どれも「答えを送る → 正誤が返る」の形
+// ミニゲームの画面。どれも「答えを送る → 正誤が返る」の形
 import {
   type CameraPuzzle,
   type CipherPuzzle,
@@ -13,9 +13,10 @@ import {
 } from "../../shared/src/protocol";
 import { fingerprintSvg, guestSvg } from "./art";
 import { el, esc } from "./dom";
+import { clock, password, seating, wiring } from "./minigames2";
 
 export interface MinigameView {
-  onResult(correct: boolean, penaltyMs: number): void;
+  onResult(correct: boolean, penaltyMs: number, feedback?: { hit: number; blow: number }): void;
 }
 
 type Submit = (answer: number | string, elapsedMs: number) => void;
@@ -36,6 +37,14 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
       return safe(root, puzzle, send);
     case "footprints":
       return footprints(root, puzzle, send);
+    case "wiring":
+      return wiring(root, puzzle, send);
+    case "seating":
+      return seating(root, puzzle, guests, send);
+    case "clock":
+      return clock(root, puzzle, send);
+    case "password":
+      return password(root, puzzle, send);
   }
 }
 

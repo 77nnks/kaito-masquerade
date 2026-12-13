@@ -2,7 +2,7 @@
 // assets/manifest.json に "bg-<部屋>" の画像があればそちらを使う。
 import { imageUrl } from "./assets";
 
-export type Room = "hall" | "ballroom" | "study" | "library" | "monitor" | "vault" | "garden" | "staircase";
+export type Room = "hall" | "ballroom" | "study" | "library" | "monitor" | "vault" | "garden" | "staircase" | "dining" | "clocktower";
 
 export const ROOM_LABEL: Record<Room, string> = {
   hall: "玄関ホール",
@@ -13,6 +13,8 @@ export const ROOM_LABEL: Record<Room, string> = {
   vault: "金庫室",
   garden: "月夜の庭園",
   staircase: "大階段",
+  dining: "晩餐室",
+  clocktower: "時計塔",
 };
 
 const W = 1600;
@@ -90,7 +92,50 @@ const portrait = (x: number, y: number, w: number, h: number) =>
 const couple = (x: number, floorY: number, s = 1) =>
   `<g transform="translate(${x} ${floorY}) scale(${s})" fill="${SIL}"><circle cx="-22" cy="-250" r="20"/><path d="M-40 -228 L-6 -228 L10 -120 L30 0 L-80 0 L-50 -120 Z"/><circle cx="26" cy="-268" r="20"/><path d="M8 -246 L44 -246 L46 -130 L38 0 L26 0 L24 -110 L18 0 L6 0 L4 -130 Z"/><path d="M-10 -220 Q10 -200 20 -236" stroke="${SIL}" stroke-width="10" fill="none"/></g>`;
 
+const candelabra = (x: number, y: number) =>
+  `<g transform="translate(${x} ${y})"><circle cy="-40" r="70" fill="url(#rglow)"/><path d="M0 0 V-30 M-26 -30 H26 M-26 -30 V-44 M0 -30 V-50 M26 -30 V-44" stroke="${SIL}" stroke-width="5" fill="none"/>
+   ${[-26, 0, 26].map((cx, i) => `<rect x="${cx - 3}" y="${i === 1 ? -64 : -58}" width="6" height="14" fill="#efe4c9" opacity="0.6"/><path d="M${cx} ${i === 1 ? -64 : -58} q-4 -8 0 -14 q4 6 0 14" fill="#ffcf6b"/>`).join("")}
+   <path d="M-14 0 H14 L8 -6 H-8 Z" fill="${SIL}"/></g>`;
+
+const chair = (x: number, y: number, s = 1) =>
+  `<path transform="translate(${x} ${y}) scale(${s})" d="M-26 0 V-120 Q0 -140 26 -120 V0 H18 V-50 H-18 V0 Z" fill="${SIL}"/>`;
+
+const gear = (x: number, y: number, r: number, teeth: number) => {
+  let d = "";
+  for (let i = 0; i < teeth * 2; i++) {
+    const a = (i / (teeth * 2)) * Math.PI * 2;
+    const rr = i % 2 ? r : r * 1.15;
+    d += `${i ? "L" : "M"}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)} `;
+  }
+  return `<path d="${d}Z" fill="${SIL}"/><circle cx="${x}" cy="${y}" r="${r * 0.35}" fill="#1a1220"/>`;
+};
+
 const ROOMS: Record<Room, () => string> = {
+  dining: () => {
+    const fy = 640;
+    return `${wall(fy)}${[260, 700, 1140].map((x) => archWindow(x, 110, 200, 300, fy)).join("")}
+    ${chandelier(800, 0, 1)}${portrait(40, 150, 150, 190)}${portrait(1410, 150, 150, 190)}
+    ${[330, 530, 730, 930, 1130, 1330].map((x) => chair(x - 30, 690)).join("")}
+    <rect x="160" y="680" width="1280" height="34" fill="${SIL}"/><path d="M160 690 H1440" stroke="${GOLD}" stroke-opacity="0.3" stroke-width="3"/>
+    <rect x="180" y="714" width="30" height="${H - 714}" fill="${SIL}"/><rect x="1390" y="714" width="30" height="${H - 714}" fill="${SIL}"/>
+    <path d="M180 714 H1420 L1400 770 H200 Z" fill="#efe4c9" opacity="0.12"/>
+    ${candelabra(480, 680)}${candelabra(1120, 680)}
+    ${[620, 800, 980].map((x) => `<ellipse cx="${x}" cy="676" rx="40" ry="8" fill="${SIL}"/><path d="M${x - 8} 676 L${x - 4} 650 h8 l4 26z" fill="${SIL}"/>`).join("")}`;
+  },
+  clocktower: () => {
+    const fy = 780;
+    const ticks = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2;
+      return `<path d="M${(800 + Math.sin(a) * 250).toFixed(0)} ${(400 - Math.cos(a) * 250).toFixed(0)} L${(800 + Math.sin(a) * 280).toFixed(0)} ${(400 - Math.cos(a) * 280).toFixed(0)}" stroke="${SIL}" stroke-width="16"/>`;
+    }).join("");
+    return `<rect width="${W}" height="${H}" fill="#120c1c"/><rect width="${W}" height="${H}" fill="url(#rdamask)"/>
+    ${gear(220, 220, 150, 14)}${gear(1380, 260, 180, 16)}${gear(330, 640, 110, 10)}${gear(1240, 700, 120, 12)}
+    <circle cx="800" cy="400" r="330" fill="${SIL}"/><circle cx="800" cy="400" r="300" fill="url(#rmoon)"/>${ticks}
+    <path d="M800 400 L800 180" stroke="${SIL}" stroke-width="16" stroke-linecap="round"/><path d="M800 400 L960 470" stroke="${SIL}" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="800" cy="400" r="24" fill="${SIL}"/>
+    <path d="M760 730 L800 680 L840 730 V${H} H760 Z M790 760 h20 v40 h-20z" fill="${SIL}"/>
+    <rect y="${fy}" width="${W}" height="${H - fy}" fill="${SIL}"/>`;
+  },
   hall: () => {
     const fy = 700;
     return `${wall(fy)}${archWindow(700, 120, 200, 380, fy)}${pillar(470, fy)}${pillar(1070, fy)}
