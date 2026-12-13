@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import type { ServerMsg } from "../../shared/src/protocol";
+import { generateCase, makeClue, newKnowledge } from "../src/game/case";
+import { Game, type Timings } from "../src/game/game";
+import { _factsConsistent, _violates, checkAnswer, claimsConflict, generateCipher, generateFingerprint, generateTestimony } from "../src/game/minigames";
+import { seededRng } from "../src/game/rng";
+
+describe("事件の生成", () => {
+  it("招待客8人は特徴の組み合わせがすべて異なる", () => {
+    for (let s = 0; s < 50; s++) {
+      const c = generateCase(seededRng(s));
+      expect(c.guests).toHaveLength(8);
+      const keys = new Set(c.guests.map((g) => `${g.mask}${g.height}${g.gloves}${g.perfume}`));
+      expect(keys.size).toBe(8);
+      expect(c.culpritId).toBeGreaterThanOrEqual(0);
+      expect(c.culpritId).toBeLessThan(8);
+    }
+  });
+
+  it("決定的証拠と目撃証言は犯人を消さない", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      for (let r = 1; r <= 4; r++) {
+        makeClue(rng, c, k, r % 2 ? "decisive" : "witness", r);
+        expect(k.eliminatedGuests.has(c.culpritId)).toBe(false);
+        expect(k.eliminatedTreasures.has(c.treasureId)).toBe(false);
+      }
+    }
+  });
+
+  it("決定的証拠は候補を1人以上減らす", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      makeClue(rng, c, k, "decisive", 1);
+      expect(k.eliminatedGuests.size).toBeGreaterThanOrEqual(1);
+      expect(k.eliminatedGuests.size).toBeLessThanOrEqual(4); // 2～3人を狙うが、組み合わせ次第で4人になることがある
+    }
+  });
+});
+
+describe("ミニゲームの問題", () => {
+  it("証言の食い違い: 正解の1文だけが記録と矛盾する", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const names = generateCase(rng).guests.map((g) => g.name);
+      const { puzzle, answer, debug } = generateTestimony(rng, names);
+      expect(puzzle.statements).toHaveLength(5);
+      expect(puzzle.log.length).toBe(3);
+      expect(_factsConsistent(debug.facts)).toBe(true);
+      const contradicting = debug.claims
+        .map((c, i) => (debug.facts.some((f) => _violates(c, f)) ? i : -1))
+        .filter((i) => i >= 0);
+      expect(contradicting).toEqual([answer]);
+      // 証言どうしは食い違わない(記録と照らして初めて嘘が分かる)
+      for (const x of debug.claims) for (const y of debug.claims) expect(claimsConflict(x, y)).toBe(false);
+    }
+  });
+
+  it("指紋照合: 正解はひとつだけ、偽物はすべて異なる", () => {
+    for (let s = 0; s < 200; s++) {
+      const { puzzle, answer } = generateFingerprint(seededRng(s));
+      const keys = puzzle.candidates.map((c) => JSON.stringify(c));
+      expect(new Set(keys).size).toBe(6);
+      expect(keys.filter((k) => k === JSON.stringify(puzzle.target))).toHaveLength(1);
+      expect(keys[answer as number]).toBe(JSON.stringify(puzzle.target));
+    }
+  });
+
+  it("暗号解読: 対応表で正解の単語に戻せる", () => {
+    for (let s = 0; s < 100; s++) {
+      const { puzzle, answer } = generateCipher(seededRng(s));
+      const map = new Map(puzzle.table.map((r) => [r.symbol, r.letter]));
+      expect(puzzle.encoded.map((x) => map.get(x)).join("")).toBe(answer);
+      expect(new Set(puzzle.table.map((r) => r.symbol)).size).toBe(puzzle.table.length);
+      expect(checkAnswer(answer, ` ${String(answer).toLowerCase()} `)).toBe(true);
+    }
+  });
+});
+
+// ---- ゲーム全体の流れ(タイマーは手動で進める) ----
+
+function setup(timings?: Partial<Timings>) {
+  const inbox = new Map<string, ServerMsg[]>();
+  let now = 1_000_000;
+  let timer: { at: number; fn: () => void } | null = null;
+  let idSeq = 0;
+  const game = new Game(
+    "ABCD",
+    {
+      send: (id, msg) => inbox.set(id, [...(inbox.get(id) ?? []), msg]),
+      now: () => now,
+      setTimer: (ms, fn) => {
+        const t = { at: now + ms, fn };
+        timer = t;
+        return () => {
+          if (timer === t) timer = null;
+        };
+      },
+      rng: seededRng(42),
+      newId: () => `p${++idSeq}`,
+    },
+    { introMs: 1000, minigameMs: 60_000, roundResultMs: 1000, accusationMs: 30_000, wrongPenaltyMs: 5000, ...timings },
+  );
+  const advance = () => {
+    const t = timer;
+    if (!t) throw new Error("タイマーがありません");
+    now = t.at;
+    timer = null;
+    t.fn();
+  };
+  const last = <T extends ServerMsg["t"]>(id: string, t: T) =>
+    [...(inbox.get(id) ?? [])].reverse().find((m) => m.t === t) as Extract<ServerMsg, { t: T }> | undefined;
+  return { game, advance, last, inbox };
+}
+
+describe("ゲームの進行", () => {
+  it("2人で部屋作成→ミニゲーム3本→告発→得点発表まで進む", () => {
+    const { game, advance, last } = setup();
+    const a = game.join("のん") as string;
+    game.resendState(a);
+    const b = game.join("友達") as string;
+    game.resendState(b);
+    expect(last(a, "welcome")?.roomCode).toBe("ABCD");
+    expect(last(b, "room")?.players.map((p) => p.isHost)).toEqual([true, false]);
+
+    game.handle(b, { t: "start" }); // ホスト以外は開始できない
+    expect(game._debug.phase.kind).toBe("lobby");
+    game.handle(a, { t: "start" });
+    expect(game._debug.phase.kind).toBe("intro");
+    // 犯人は送られていない
+    expect(JSON.stringify(last(a, "room"))).not.toContain("culprit");
+
+    advance(); // intro → round 1
+    for (let round = 1; round <= 3; round++) {
+      expect(game._debug.phase).toMatchObject({ kind: "minigame", round });
+      const answer = game._debug.answer!;
+      expect(last(a, "puzzle")?.round).toBe(round);
+      // a は1回まちがえてから正解、b は正解
+      game.handle(a, { t: "answer", round, answer: typeof answer === "number" ? (answer + 1) % 5 : "WRONG", elapsedMs: 1000 });
+      expect(last(a, "answerResult")).toEqual({ t: "answerResult", correct: false, penaltyMs: 5000 });
+      game.handle(a, { t: "answer", round, answer, elapsedMs: 2000 });
+      game.handle(b, { t: "answer", round, answer, elapsedMs: 4000 });
+      // 全員正解したら時間切れを待たずに結果へ
+      expect(game._debug.phase.kind).toBe("roundResult");
+      const res = last(b, "roundResult")!;
+      expect(res.ranking[0].name).toBe("友達"); // 4秒 < 2秒+5秒
+      expect(res.clue.kind).toBe("decisive");
+      expect(last(a, "roundResult")!.clue.kind).toBe("witness");
+      advance();
+    }
+
+    expect(game._debug.phase.kind).toBe("accusation");
+    const culprit = game._debug.caseFile!.culpritId;
+    const treasure = game._debug.caseFile!.treasureId;
+    game.handle(a, { t: "accuse", guestId: culprit, treasureId: treasure });
+    expect(game._debug.phase.kind).toBe("accusation");
+    game.handle(b, { t: "accuse", guestId: (culprit + 1) % 8, treasureId: treasure });
+
+    expect(game._debug.phase.kind).toBe("finale");
+    const fin = last(a, "finale")!.result;
+    expect(fin.culpritId).toBe(culprit);
+    const scoreA = fin.finalScores.find((s) => s.name === "のん")!.score;
+    const scoreB = fin.finalScores.find((s) => s.name === "友達")!.score;
+    expect(scoreA).toBe(2 * 3 + 15); // 順位点2点×3 + 犯人10 + 盗品5
+    expect(scoreB).toBe(3 * 3 + 5);
+
+    game.handle(a, { t: "rematch" });
+    expect(game._debug.phase.kind).toBe("lobby");
+  });
+
+  it("時間切れの人はうわさ話をもらい、0点になる", () => {
+    const { game, advance, last } = setup();
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    const c = game.join("C") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const answer = game._debug.answer!;
+    game.handle(a, { t: "answer", round: 1, answer, elapsedMs: 1000 });
+    game.handle(b, { t: "answer", round: 1, answer, elapsedMs: 2000 });
+    advance(); // c は時間切れ
+    const rk = last(c, "roundResult")!;
+    expect(rk.ranking.map((r) => r.clueKind)).toEqual(["decisive", "witness", "rumor"]);
+    expect(rk.ranking[2]).toMatchObject({ solved: false, points: 0, timeMs: -1 });
+  });
+
+  it("ゲーム中は新しい人は入れないが、同じIDなら再接続できる", () => {
+    const { game, last } = setup();
+    const a = game.join("A") as string;
+    game.join("B");
+    game.handle(a, { t: "start" });
+    expect(game.join("C")).toEqual({ error: "この部屋はもうゲームが始まっています" });
+    game.leave(a);
+    expect(game.join("A", a)).toBe(a);
+    game.resendState(a);
+    expect(last(a, "room")?.players.find((p) => p.id === a)?.connected).toBe(true);
+  });
+
+  it("5人目は入れない", () => {
+    const { game } = setup();
+    for (let i = 0; i < 4; i++) expect(typeof game.join(`P${i}`)).toBe("string");
+    expect(game.join("P5")).toHaveProperty("error");
+  });
+});

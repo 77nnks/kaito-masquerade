@@ -1,0 +1,70 @@
+// 中継サーバーとの通信
+import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
+
+const SERVER_KEY = "km.serverUrl";
+const DEFAULT_SERVER = (import.meta.env.VITE_SERVER_URL as string | undefined) ?? "http://localhost:8787";
+
+export function getServerUrl(): string {
+  return localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;
+}
+
+export function setServerUrl(url: string) {
+  localStorage.setItem(SERVER_KEY, url.trim().replace(/\/+$/, ""));
+}
+
+export async function createRoom(): Promise<string> {
+  const res = await fetch(`${getServerUrl()}/rooms`, { method: "POST" });
+  const body = (await res.json()) as { code?: string; error?: string };
+  if (!res.ok || !body.code) throw new Error(body.error ?? `部屋を作れませんでした(${res.status})`);
+  return body.code;
+}
+
+export class Connection {
+  private ws: WebSocket | null = null;
+  private closedByUser = false;
+  private retry = 0;
+
+  constructor(
+    private code: string,
+    private name: string,
+    private onMessage: (msg: ServerMsg) => void,
+    private onStatus: (status: "connecting" | "open" | "closed") => void,
+  ) {}
+
+  connect() {
+    const base = getServerUrl().replace(/^http/, "ws");
+    this.onStatus("connecting");
+    const ws = new WebSocket(`${base}/rooms/${this.code}/ws`);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.retry = 0;
+      this.onStatus("open");
+      const playerId = sessionStorage.getItem(`km.player.${this.code}`) ?? undefined;
+      this.send({ t: "hello", name: this.name, playerId });
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data as string) as ServerMsg;
+      if (msg.t === "welcome") sessionStorage.setItem(`km.player.${this.code}`, msg.playerId);
+      if (msg.t === "error") this.closedByUser = true; // 参加を断られたら再接続しない
+      this.onMessage(msg);
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.onStatus("closed");
+      if (!this.closedByUser && this.retry < 5) {
+        // 回線が一瞬切れても同じプレイヤーとして戻れるよう、少し待って再接続する
+        this.retry++;
+        setTimeout(() => this.connect(), 1000 * this.retry);
+      }
+    };
+  }
+
+  send(msg: ClientMsg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  }
+
+  close() {
+    this.closedByUser = true;
+    this.ws?.close();
+  }
+}

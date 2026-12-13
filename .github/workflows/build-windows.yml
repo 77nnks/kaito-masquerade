@@ -1,0 +1,40 @@
+# Windows版のzipを作る。Actionsタブの「Run workflow」から手動で実行し、
+# できたzipは実行結果ページの Artifacts からダウンロードする。
+name: Build Windows zip
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "中継サーバーのURL(例: https://kaito-masquerade.xxx.workers.dev)。空ならリポジトリ変数 SERVER_URL"
+        required: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+      - run: npm ci
+      - name: Build
+        env:
+          VITE_SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL }}
+        run: npm run tauri -w client -- build --no-bundle
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item client/src-tauri/target/release/kaito-masquerade.exe out/
+          Copy-Item docs/how-to-play.txt out/遊び方.txt
+          Compress-Archive -Path out/* -DestinationPath kaito-masquerade-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaito-masquerade-windows
+          path: kaito-masquerade-windows.zip

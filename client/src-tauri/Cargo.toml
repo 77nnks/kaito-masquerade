@@ -1,0 +1,15 @@
+[package]
+name = "kaito-masquerade"
+version = "0.1.0"
+description = "怪盗と探偵の仮面舞踏会"
+edition = "2021"
+
+[lib]
+name = "kaito_masquerade_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

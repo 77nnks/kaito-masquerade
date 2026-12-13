@@ -1,0 +1,345 @@
+// 部屋1つ分のゲーム進行。通信やタイマーは外から渡すので、Durable Objectなしでもテストできる。
+import type {
+  ClientMsg,
+  Clue,
+  ClueKind,
+  FinaleResult,
+  MinigameKind,
+  Phase,
+  PlayerInfo,
+  Puzzle,
+  RoundRanking,
+  ServerMsg,
+} from "../../../shared/src/protocol";
+import { type CaseFile, type Knowledge, generateCase, makeClue, newKnowledge } from "./case";
+import { checkAnswer, generateCipher, generateFingerprint, generateTestimony } from "./minigames";
+import type { Rng } from "./rng";
+
+export interface GameIO {
+  send(playerId: string, msg: ServerMsg): void;
+  now(): number;
+  setTimer(ms: number, fn: () => void): () => void; // 戻り値で取り消し
+  rng: Rng;
+  newId(): string;
+}
+
+export interface Timings {
+  introMs: number;
+  minigameMs: number;
+  roundResultMs: number;
+  accusationMs: number;
+  wrongPenaltyMs: number;
+}
+
+export const DEFAULT_TIMINGS: Timings = {
+  introMs: 20_000,
+  minigameMs: 90_000,
+  roundResultMs: 15_000,
+  accusationMs: 90_000,
+  wrongPenaltyMs: 5_000,
+};
+
+export const MAX_PLAYERS = 4;
+export const ROUNDS: MinigameKind[] = ["testimony", "fingerprint", "cipher"];
+const RANK_POINTS = [3, 2, 1, 0]; // ミニゲームの順位点(仮)
+const SCORE_CULPRIT = 10;
+const SCORE_TREASURE = 5;
+
+interface Player {
+  id: string;
+  name: string;
+  connected: boolean;
+  joinedAt: number;
+  score: number;
+  clues: Clue[];
+  knowledge: Knowledge;
+}
+
+interface Submission {
+  solved: boolean;
+  timeMs: number;
+  penaltyMs: number;
+}
+
+export class Game {
+  private players = new Map<string, Player>();
+  private phase: Phase = { kind: "lobby" };
+  private caseFile: CaseFile | null = null;
+  private puzzle: Puzzle | null = null;
+  private answer: number | string | null = null;
+  private submissions = new Map<string, Submission>();
+  private accusations = new Map<string, { guestId: number; treasureId: number }>();
+  private lastFinale: FinaleResult | null = null;
+  private cancelTimer: (() => void) | null = null;
+
+  constructor(
+    readonly roomCode: string,
+    private io: GameIO,
+    private timings: Timings = DEFAULT_TIMINGS,
+  ) {}
+
+  // ---- 接続 ----
+
+  /** hello を受けたときに呼ぶ。参加できたらプレイヤーIDを返す。送信の準備ができたら resendState を呼ぶこと */
+  join(name: string, requestedId?: string): string | { error: string } {
+    const trimmed = name.trim().slice(0, 16) || "名無しの探偵";
+    if (requestedId && this.players.has(requestedId)) {
+      const p = this.players.get(requestedId)!;
+      p.connected = true;
+      p.name = trimmed;
+      return p.id;
+    }
+    if (this.phase.kind !== "lobby") return { error: "この部屋はもうゲームが始まっています" };
+    if (this.players.size >= MAX_PLAYERS) return { error: `この部屋は満員です(最大${MAX_PLAYERS}人)` };
+    const p: Player = {
+      id: this.io.newId(),
+      name: trimmed,
+      connected: true,
+      joinedAt: this.io.now(),
+      score: 0,
+      clues: [],
+      knowledge: newKnowledge(),
+    };
+    this.players.set(p.id, p);
+    return p.id;
+  }
+
+  /** 参加・再接続した人に現在の状態を送り、全員に部屋の状態を配る */
+  resendState(playerId: string) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    this.io.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.roomCode });
+    this.broadcastRoom();
+    if (p.clues.length > 0) this.io.send(p.id, { t: "clues", clues: p.clues });
+    if (this.phase.kind === "minigame" && this.puzzle) {
+      this.io.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
+    }
+    if (this.phase.kind === "finale" && this.lastFinale) this.io.send(p.id, { t: "finale", result: this.lastFinale });
+  }
+
+  leave(playerId: string) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    if (this.phase.kind === "lobby") this.players.delete(playerId);
+    else p.connected = false;
+    this.broadcastRoom();
+    this.checkEarlyEnd();
+  }
+
+  get playerCount(): number {
+    return [...this.players.values()].filter((p) => p.connected).length;
+  }
+
+  private hostId(): string | null {
+    const ps = [...this.players.values()].filter((p) => p.connected).sort((a, b) => a.joinedAt - b.joinedAt);
+    return ps[0]?.id ?? null;
+  }
+
+  // ---- メッセージ ----
+
+  handle(playerId: string, msg: ClientMsg) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    switch (msg.t) {
+      case "start":
+        if (this.phase.kind !== "lobby" || playerId !== this.hostId()) return;
+        this.startGame();
+        break;
+      case "rematch":
+        if (this.phase.kind !== "finale" || playerId !== this.hostId()) return;
+        this.resetToLobby();
+        break;
+      case "answer":
+        this.onAnswer(p, msg.round, msg.answer, msg.elapsedMs);
+        break;
+      case "accuse":
+        if (this.phase.kind !== "accusation" || !this.caseFile) return;
+        if (!this.caseFile.guests.some((g) => g.id === msg.guestId)) return;
+        if (!this.caseFile.treasures.some((t) => t.id === msg.treasureId)) return;
+        this.accusations.set(p.id, { guestId: msg.guestId, treasureId: msg.treasureId });
+        this.broadcastRoom();
+        this.checkEarlyEnd();
+        break;
+      case "hello":
+        break;
+    }
+  }
+
+  // ---- 進行 ----
+
+  private setPhase(phase: Phase, durationMs: number | null, next: (() => void) | null) {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    this.phase = phase;
+    if (durationMs !== null && next) this.cancelTimer = this.io.setTimer(durationMs, next);
+    this.broadcastRoom();
+  }
+
+  private startGame() {
+    this.caseFile = generateCase(this.io.rng);
+    for (const p of this.players.values()) {
+      p.score = 0;
+      p.clues = [];
+      p.knowledge = newKnowledge();
+    }
+    this.lastFinale = null;
+    this.accusations.clear();
+    const endsAt = this.io.now() + this.timings.introMs;
+    this.setPhase({ kind: "intro", endsAt }, this.timings.introMs, () => this.startRound(1));
+  }
+
+  private startRound(round: number) {
+    if (!this.caseFile) return;
+    const game = ROUNDS[round - 1];
+    const gen =
+      game === "testimony"
+        ? generateTestimony(
+            this.io.rng,
+            this.caseFile.guests.map((g) => g.name),
+          )
+        : game === "fingerprint"
+          ? generateFingerprint(this.io.rng)
+          : generateCipher(this.io.rng);
+    this.puzzle = gen.puzzle;
+    this.answer = gen.answer;
+    this.submissions.clear();
+    const endsAt = this.io.now() + this.timings.minigameMs;
+    this.setPhase(
+      { kind: "minigame", round, totalRounds: ROUNDS.length, game, endsAt },
+      this.timings.minigameMs,
+      () => this.endRound(),
+    );
+    for (const p of this.players.values()) {
+      if (p.connected) this.io.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
+    }
+  }
+
+  private onAnswer(p: Player, round: number, given: number | string, elapsedMs: number) {
+    if (this.phase.kind !== "minigame" || this.phase.round !== round || this.answer === null) return;
+    const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
+    if (sub.solved) return;
+    if (checkAnswer(this.answer, given)) {
+      sub.solved = true;
+      // 時間は各自のPCで測った値を信用する(身内用なので不正対策はしない)
+      const safeElapsed = Math.max(0, Math.min(Number(elapsedMs) || 0, this.timings.minigameMs));
+      sub.timeMs = safeElapsed + sub.penaltyMs;
+      this.submissions.set(p.id, sub);
+      this.io.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
+      this.checkEarlyEnd();
+    } else {
+      sub.penaltyMs += this.timings.wrongPenaltyMs;
+      this.submissions.set(p.id, sub);
+      this.io.send(p.id, { t: "answerResult", correct: false, penaltyMs: sub.penaltyMs });
+    }
+  }
+
+  private checkEarlyEnd() {
+    const active = [...this.players.values()].filter((p) => p.connected);
+    if (active.length === 0) return;
+    if (this.phase.kind === "minigame" && active.every((p) => this.submissions.get(p.id)?.solved)) this.endRound();
+    else if (this.phase.kind === "accusation" && active.every((p) => this.accusations.has(p.id))) this.finish();
+  }
+
+  private endRound() {
+    if (this.phase.kind !== "minigame" || !this.caseFile) return;
+    const round = this.phase.round;
+    const all = [...this.players.values()];
+    const ranked = all
+      .map((p) => ({ p, sub: this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 } }))
+      .sort((a, b) => Number(b.sub.solved) - Number(a.sub.solved) || a.sub.timeMs - b.sub.timeMs);
+
+    const n = ranked.length;
+    const ranking: RoundRanking[] = ranked.map(({ p, sub }, i) => {
+      let kind: ClueKind;
+      if (!sub.solved) kind = "rumor";
+      else if (i === 0) kind = "decisive";
+      else if (n >= 3 && i === n - 1) kind = "rumor"; // 3人以上のときだけ最下位はうわさ話
+      else kind = "witness";
+      const points = sub.solved ? RANK_POINTS[i] ?? 0 : 0;
+      p.score += points;
+      return { playerId: p.id, name: p.name, solved: sub.solved, timeMs: sub.timeMs, points, clueKind: kind };
+    });
+
+    for (const r of ranking) {
+      const p = this.players.get(r.playerId)!;
+      const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round);
+      p.clues.push(clue);
+      if (p.connected)
+        this.io.send(p.id, {
+          t: "roundResult",
+          round,
+          // Infinity は JSON にできないので -1 にする
+          ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
+          clue,
+        });
+    }
+
+    this.puzzle = null;
+    this.answer = null;
+    const endsAt = this.io.now() + this.timings.roundResultMs;
+    const next = round < ROUNDS.length ? () => this.startRound(round + 1) : () => this.startAccusation();
+    this.setPhase({ kind: "roundResult", round, totalRounds: ROUNDS.length, endsAt }, this.timings.roundResultMs, next);
+  }
+
+  private startAccusation() {
+    this.accusations.clear();
+    const endsAt = this.io.now() + this.timings.accusationMs;
+    this.setPhase({ kind: "accusation", endsAt }, this.timings.accusationMs, () => this.finish());
+  }
+
+  private finish() {
+    if (this.phase.kind !== "accusation" || !this.caseFile) return;
+    const c = this.caseFile;
+    const accusations = [...this.players.values()].map((p) => {
+      const a = this.accusations.get(p.id);
+      let points = 0;
+      if (a?.guestId === c.culpritId) points += SCORE_CULPRIT;
+      if (a?.treasureId === c.treasureId) points += SCORE_TREASURE;
+      p.score += points;
+      return { playerId: p.id, name: p.name, guestId: a?.guestId ?? null, treasureId: a?.treasureId ?? null, points };
+    });
+    const result: FinaleResult = {
+      culpritId: c.culpritId,
+      treasureId: c.treasureId,
+      accusations,
+      finalScores: [...this.players.values()]
+        .map((p) => ({ playerId: p.id, name: p.name, score: p.score }))
+        .sort((a, b) => b.score - a.score),
+    };
+    this.lastFinale = result;
+    this.setPhase({ kind: "finale" }, null, null);
+    for (const p of this.players.values()) if (p.connected) this.io.send(p.id, { t: "finale", result });
+  }
+
+  private resetToLobby() {
+    for (const [id, p] of this.players) if (!p.connected) this.players.delete(id);
+    this.caseFile = null;
+    this.lastFinale = null;
+    this.setPhase({ kind: "lobby" }, null, null);
+  }
+
+  // ---- 状態の配信 ----
+
+  private broadcastRoom() {
+    const host = this.hostId();
+    const players: PlayerInfo[] = [...this.players.values()]
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map((p) => ({ id: p.id, name: p.name, connected: p.connected, isHost: p.id === host, score: p.score }));
+    // 犯人と盗品は送らない。招待客の見た目と盗品の候補だけ送る
+    const msg: ServerMsg = {
+      t: "room",
+      players,
+      phase: this.phase,
+      guests: this.caseFile?.guests ?? [],
+      treasures: this.caseFile?.treasures ?? [],
+      accusedIds: [...this.accusations.keys()],
+      serverTime: this.io.now(),
+    };
+    for (const p of this.players.values()) if (p.connected) this.io.send(p.id, msg);
+  }
+
+  // テスト用
+  get _debug() {
+    return { phase: this.phase, caseFile: this.caseFile, answer: this.answer, accusations: this.accusations };
+  }
+}

@@ -1,0 +1,486 @@
+import "./style.css";
+import {
+  CLUE_LABEL,
+  GLOVES_LABEL,
+  HEIGHT_LABEL,
+  MASK_LABEL,
+  MINIGAME_LABEL,
+  PERFUME_LABEL,
+  type Clue,
+  type FinaleResult,
+  type Guest,
+  type Phase,
+  type PlayerInfo,
+  type Puzzle,
+  type RoundRanking,
+  type ServerMsg,
+  type Treasure,
+} from "../../shared/src/protocol";
+import { guestSvg } from "./art";
+import { el, esc } from "./dom";
+import { type MinigameView, mountMinigame } from "./minigames";
+import { Connection, createRoom, getServerUrl, setServerUrl } from "./net";
+
+// ---------------- 状態 ----------------
+
+interface State {
+  conn: Connection | null;
+  status: "connecting" | "open" | "closed";
+  myId: string | null;
+  code: string | null;
+  players: PlayerInfo[];
+  phase: Phase;
+  guests: Guest[];
+  treasures: Treasure[];
+  accusedIds: string[];
+  clockOffset: number; // サーバー時刻 - 手元の時刻
+  puzzle: { round: number; puzzle: Puzzle } | null;
+  roundResult: { round: number; ranking: RoundRanking[]; clue: Clue } | null;
+  clues: Clue[];
+  finale: FinaleResult | null;
+  crossed: Set<number>; // メモ帳で消した招待客
+  error: string | null;
+}
+
+const state: State = {
+  conn: null,
+  status: "closed",
+  myId: null,
+  code: null,
+  players: [],
+  phase: { kind: "lobby" },
+  guests: [],
+  treasures: [],
+  accusedIds: [],
+  clockOffset: 0,
+  puzzle: null,
+  roundResult: null,
+  clues: [],
+  finale: null,
+  crossed: new Set(),
+  error: null,
+};
+
+const app = document.getElementById("app")!;
+let screenKey = "";
+let minigame: MinigameView | null = null;
+
+function me(): PlayerInfo | undefined {
+  return state.players.find((p) => p.id === state.myId);
+}
+
+function onServer(msg: ServerMsg) {
+  switch (msg.t) {
+    case "welcome":
+      state.myId = msg.playerId;
+      state.code = msg.roomCode;
+      break;
+    case "room":
+      if (state.phase.kind !== "intro" && msg.phase.kind === "intro") {
+        // 新しいゲームの開始
+        state.clues = [];
+        state.crossed = new Set();
+        state.finale = null;
+        state.roundResult = null;
+      }
+      state.players = msg.players;
+      state.phase = msg.phase;
+      state.guests = msg.guests;
+      state.treasures = msg.treasures;
+      state.accusedIds = msg.accusedIds;
+      state.clockOffset = msg.serverTime - Date.now();
+      break;
+    case "puzzle":
+      state.puzzle = { round: msg.round, puzzle: msg.puzzle };
+      break;
+    case "answerResult":
+      minigame?.onResult(msg.correct, msg.penaltyMs);
+      return;
+    case "roundResult":
+      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue };
+      if (!state.clues.some((c) => c.round === msg.clue.round)) state.clues.push(msg.clue);
+      break;
+    case "clues":
+      state.clues = msg.clues;
+      break;
+    case "finale":
+      state.finale = msg.result;
+      break;
+    case "error":
+      state.error = msg.message;
+      state.conn = null;
+      state.code = null;
+      break;
+  }
+  render();
+}
+
+// ---------------- 描画 ----------------
+
+function render() {
+  const inRoom = state.conn && state.code;
+  const key = !inRoom
+    ? "title"
+    : state.phase.kind === "minigame"
+      ? `minigame-${state.phase.round}-${state.puzzle?.round ?? 0}`
+      : state.phase.kind === "roundResult"
+        ? `result-${state.phase.round}-${state.roundResult?.round ?? 0}`
+        : state.phase.kind === "finale"
+          ? `finale-${state.finale ? 1 : 0}`
+          : state.phase.kind;
+
+  if (key !== screenKey) {
+    screenKey = key;
+    minigame = null;
+    app.innerHTML = "";
+    if (!inRoom) {
+      app.append(titleScreen());
+      return;
+    }
+    app.append(
+      el(`<header class="topbar"></header>`),
+      el(`<div class="layout"><main class="stage"></main><aside class="notebook"></aside></div>`),
+    );
+    const stage = app.querySelector<HTMLElement>(".stage")!;
+    mountStage(stage);
+  } else if (!inRoom) {
+    return;
+  } else {
+    updateStage();
+  }
+  renderTopbar();
+  renderNotebook();
+}
+
+function renderTopbar() {
+  const bar = app.querySelector<HTMLElement>(".topbar");
+  if (!bar) return;
+  const phaseLabel: Record<Phase["kind"], string> = {
+    lobby: "待合室",
+    intro: "開幕",
+    minigame: "捜査",
+    roundResult: "捜査結果",
+    accusation: "告発",
+    finale: "結末",
+  };
+  const p = state.phase;
+  const roundText = "round" in p ? ` ${p.round}/${p.totalRounds}` : "";
+  bar.innerHTML = `
+    <div class="room">部屋 <strong>${esc(state.code ?? "")}</strong> <span class="phase">${phaseLabel[p.kind]}${roundText}</span>
+      ${state.status !== "open" ? `<span class="conn-warn">再接続中…</span>` : ""}</div>
+    <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}"></div>
+    <ul class="players">${state.players
+      .map(
+        (pl) =>
+          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost ? "👑" : ""}${esc(pl.name)} <b>${pl.score}</b></li>`,
+      )
+      .join("")}</ul>`;
+  tickTimer();
+}
+
+function tickTimer() {
+  const t = app.querySelector<HTMLElement>(".timer");
+  if (!t) return;
+  const ends = Number(t.dataset.ends);
+  if (!ends) {
+    t.textContent = "";
+    return;
+  }
+  const left = Math.max(0, Math.ceil((ends - (Date.now() + state.clockOffset)) / 1000));
+  t.textContent = `残り ${left} 秒`;
+  t.classList.toggle("urgent", left <= 10);
+}
+setInterval(tickTimer, 250);
+
+function renderNotebook() {
+  const nb = app.querySelector<HTMLElement>(".notebook");
+  if (!nb) return;
+  if (state.guests.length === 0) {
+    nb.innerHTML = `<h3>探偵手帳</h3><p class="muted">ゲームが始まると、招待客と手がかりがここに並びます。</p>`;
+    return;
+  }
+  nb.innerHTML = `<h3>探偵手帳</h3>
+    <p class="muted small">招待客をクリックすると候補から消せます(自分用のメモ)</p>
+    <div class="nb-guests"></div>
+    <h4>手がかり</h4>
+    <ol class="nb-clues">${
+      state.clues.length === 0
+        ? `<li class="muted">まだありません</li>`
+        : state.clues.map((c) => `<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${esc(c.text)}</li>`).join("")
+    }</ol>
+    <h4>盗まれそうな品</h4>
+    <ul class="nb-treasures">${state.treasures.map((t) => `<li>${esc(t.name)}</li>`).join("")}</ul>`;
+  const grid = nb.querySelector(".nb-guests")!;
+  for (const g of state.guests) {
+    const b = el(`<button class="nb-guest ${state.crossed.has(g.id) ? "crossed" : ""}" title="${esc(traitText(g))}">
+      ${guestSvg(g, 34)}<span>${esc(g.name)}<small>${shortTraits(g)}</small></span></button>`);
+    b.addEventListener("click", () => {
+      if (state.crossed.has(g.id)) state.crossed.delete(g.id);
+      else state.crossed.add(g.id);
+      b.classList.toggle("crossed");
+    });
+    grid.append(b);
+  }
+}
+
+function shortTraits(g: Guest): string {
+  const perfume = { rose: "薔薇", jasmine: "ジャスミン", none: "香水なし" }[g.perfume];
+  return `${MASK_LABEL[g.mask]}・${g.height === "tall" ? "高" : "低"}・${g.gloves === "white" ? "白手袋" : "黒手袋"}・${perfume}`;
+}
+
+function traitText(g: Guest): string {
+  return `仮面:${MASK_LABEL[g.mask]} / ${HEIGHT_LABEL[g.height]} / ${GLOVES_LABEL[g.gloves]} / ${PERFUME_LABEL[g.perfume]}`;
+}
+
+// ---------------- 各画面 ----------------
+
+function titleScreen(): HTMLElement {
+  const savedName = localStorage.getItem("km.name") ?? "";
+  const root = el(`<div class="title-screen">
+    <h1>怪盗と探偵の<br/>仮面舞踏会</h1>
+    <p class="subtitle">今宵、舞踏会に怪盗がまぎれ込む。招待客8人の中から正体を暴け。</p>
+    ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
+    <label>探偵の名前 <input class="name" maxlength="16" value="${esc(savedName)}" placeholder="例: のん"/></label>
+    <div class="title-actions">
+      <button class="create primary">部屋を作る</button>
+      <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">参加する</button></div>
+    </div>
+    <details class="server"><summary>サーバー設定</summary>
+      <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
+  </div>`);
+  const nameInput = root.querySelector<HTMLInputElement>(".name")!;
+  const codeInput = root.querySelector<HTMLInputElement>(".code")!;
+  codeInput.addEventListener("input", () => (codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z]/g, "")));
+
+  const enter = (code: string) => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      nameInput.focus();
+      return;
+    }
+    localStorage.setItem("km.name", name);
+    state.error = null;
+    state.code = code;
+    state.conn = new Connection(code, name, onServer, (s) => {
+      state.status = s;
+      renderTopbar();
+    });
+    state.conn.connect();
+    render();
+  };
+
+  root.querySelector(".create")!.addEventListener("click", async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    if (!nameInput.value.trim()) return nameInput.focus();
+    btn.disabled = true;
+    try {
+      enter(await createRoom());
+    } catch (err) {
+      state.error = `${(err as Error).message}(サーバー: ${getServerUrl()})`;
+      screenKey = "";
+      render();
+    }
+  });
+  root.querySelector(".join")!.addEventListener("click", () => {
+    if (codeInput.value.length === 4) enter(codeInput.value);
+    else codeInput.focus();
+  });
+  root.querySelector(".save-server")!.addEventListener("click", () => {
+    setServerUrl(root.querySelector<HTMLInputElement>(".server-url")!.value);
+  });
+  return root;
+}
+
+function mountStage(stage: HTMLElement) {
+  const p = state.phase;
+  switch (p.kind) {
+    case "lobby":
+      stage.append(lobbyScreen());
+      break;
+    case "intro":
+      stage.append(introScreen());
+      break;
+    case "minigame": {
+      stage.append(el(`<h2 class="mg-title">捜査${p.round}: ${MINIGAME_LABEL[p.game]}</h2>`));
+      const area = el(`<div class="mg-area mg-${p.game}"></div>`);
+      stage.append(area);
+      if (state.puzzle && state.puzzle.round === p.round) {
+        minigame = mountMinigame(area, state.puzzle.puzzle, (answer, elapsedMs) =>
+          state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
+        );
+      } else {
+        area.append(el(`<p class="muted">問題を受け取っています…</p>`));
+      }
+      break;
+    }
+    case "roundResult":
+      stage.append(roundResultScreen());
+      break;
+    case "accusation":
+      stage.append(accusationScreen());
+      break;
+    case "finale":
+      stage.append(finaleScreen());
+      break;
+  }
+}
+
+function updateStage() {
+  // 同じ画面のまま、人数や告発状況だけ変わったときの部分更新
+  const lobbyList = app.querySelector<HTMLElement>(".lobby-players");
+  if (lobbyList) {
+    const fresh = lobbyScreen();
+    lobbyList.closest(".lobby")!.replaceWith(fresh);
+  }
+  const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
+  if (waiting) waiting.textContent = accuseWaitingText();
+  const rematch = app.querySelector<HTMLElement>(".finale-actions");
+  if (rematch) rematch.replaceWith(finaleActions());
+}
+
+function lobbyScreen(): HTMLElement {
+  const isHost = me()?.isHost;
+  const root = el(`<div class="lobby">
+    <h2>待合室</h2>
+    <p>友達に部屋コード <strong class="big-code">${esc(state.code ?? "")}</strong> を伝えてください(最大4人)。</p>
+    <ul class="lobby-players">${state.players.map((p) => `<li>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.myId ? "(あなた)" : ""}</li>`).join("")}</ul>
+    ${
+      isHost
+        ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(試作では1人モードの専用ルールはまだありません)</p>`
+        : `<p class="muted">ホストが始めるのを待っています…</p>`
+    }
+  </div>`);
+  root.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
+  return root;
+}
+
+function introScreen(): HTMLElement {
+  const root = el(`<div class="intro">
+    <div class="notice">予告状<br/><span>今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗</span></div>
+    <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。</p>
+    <div class="guest-gallery">${state.guests
+      .map(
+        (g) => `<figure class="guest">${guestSvg(g, 80)}<figcaption><b>${esc(g.name)}</b><br/><small>${esc(traitText(g))}</small></figcaption></figure>`,
+      )
+      .join("")}</div>
+  </div>`);
+  return root;
+}
+
+function roundResultScreen(): HTMLElement {
+  const r = state.roundResult;
+  if (!r) return el(`<p class="muted">結果を集計しています…</p>`);
+  const rows = r.ranking
+    .map(
+      (x, i) =>
+        `<tr class="${x.playerId === state.myId ? "me" : ""}"><td>${i + 1}</td><td>${esc(x.name)}</td>
+        <td>${x.solved ? `${(x.timeMs / 1000).toFixed(1)}秒` : "時間切れ"}</td><td>+${x.points}</td><td>${CLUE_LABEL[x.clueKind]}</td></tr>`,
+    )
+    .join("");
+  return el(`<div class="round-result">
+    <h2>捜査${r.round}の結果</h2>
+    <table class="ranking"><thead><tr><th>順位</th><th>探偵</th><th>タイム</th><th>点</th><th>手がかり</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${esc(r.clue.text)}</p>
+    ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります</p>` : ""}</div>
+    <p class="muted small">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>
+  </div>`);
+}
+
+function accuseWaitingText(): string {
+  const waiting = state.players.filter((p) => p.connected && !state.accusedIds.includes(p.id)).map((p) => p.name);
+  return waiting.length ? `告発を待っています: ${waiting.join("、")}` : "全員の告発がそろいました";
+}
+
+function accusationScreen(): HTMLElement {
+  let guestId: number | null = null;
+  let treasureId: number | null = null;
+  const already = state.myId ? state.accusedIds.includes(state.myId) : false;
+  const root = el(`<div class="accusation">
+    <h2>告発の時間</h2>
+    <p>怪盗だと思う招待客と、盗まれた品を選んでください。全員同時に発表されます。</p>
+    <div class="accuse-guests"></div>
+    <div class="accuse-treasures"></div>
+    <button class="accuse primary" disabled>この人物を告発する</button>
+    <p class="accuse-waiting muted"></p>
+  </div>`);
+  const btn = root.querySelector<HTMLButtonElement>(".accuse")!;
+  const refresh = () => (btn.disabled = guestId === null || treasureId === null || btn.dataset.sent === "1");
+  const gWrap = root.querySelector(".accuse-guests")!;
+  for (const g of state.guests) {
+    const b = el(`<button class="accuse-guest ${state.crossed.has(g.id) ? "crossed" : ""}">${guestSvg(g, 60)}<span>${esc(g.name)}</span><small class="muted">${shortTraits(g)}</small></button>`);
+    b.addEventListener("click", () => {
+      gWrap.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
+      b.classList.add("selected");
+      guestId = g.id;
+      refresh();
+    });
+    gWrap.append(b);
+  }
+  const tWrap = root.querySelector(".accuse-treasures")!;
+  for (const t of state.treasures) {
+    const b = el(`<button class="accuse-treasure">${esc(t.name)}</button>`);
+    b.addEventListener("click", () => {
+      tWrap.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
+      b.classList.add("selected");
+      treasureId = t.id;
+      refresh();
+    });
+    tWrap.append(b);
+  }
+  btn.addEventListener("click", () => {
+    if (guestId === null || treasureId === null) return;
+    state.conn?.send({ t: "accuse", guestId, treasureId });
+    btn.dataset.sent = "1";
+    btn.textContent = "告発しました";
+    refresh();
+  });
+  if (already) {
+    btn.dataset.sent = "1";
+    btn.textContent = "告発しました";
+  }
+  root.querySelector(".accuse-waiting")!.textContent = accuseWaitingText();
+  return root;
+}
+
+function finaleActions(): HTMLElement {
+  const root = el(`<div class="finale-actions">${
+    me()?.isHost ? `<button class="rematch primary">もう一度遊ぶ</button>` : `<p class="muted">ホストが次のゲームを始めるのを待っています</p>`
+  }<button class="leave">タイトルへ戻る</button></div>`);
+  root.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
+  root.querySelector(".leave")!.addEventListener("click", () => {
+    state.conn?.close();
+    state.conn = null;
+    state.code = null;
+    render();
+  });
+  return root;
+}
+
+function finaleScreen(): HTMLElement {
+  const f = state.finale;
+  if (!f) return el(`<p class="muted">結末を待っています…</p>`);
+  const culprit = state.guests.find((g) => g.id === f.culpritId)!;
+  const treasure = state.treasures.find((t) => t.id === f.treasureId)!;
+  const winner = f.finalScores[0];
+  const accRows = f.accusations
+    .map((a) => {
+      const g = state.guests.find((x) => x.id === a.guestId);
+      const t = state.treasures.find((x) => x.id === a.treasureId);
+      return `<tr><td>${esc(a.name)}</td><td class="${a.guestId === f.culpritId ? "hit" : "miss"}">${g ? esc(g.name) : "(告発なし)"}</td>
+        <td class="${a.treasureId === f.treasureId ? "hit" : "miss"}">${t ? esc(t.name) : "-"}</td><td>+${a.points}</td></tr>`;
+    })
+    .join("");
+  const root = el(`<div class="finale">
+    <h2>仮面の下の素顔</h2>
+    <div class="reveal">${guestSvg(culprit, 120)}<div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
+      <p>盗まれたのは「${esc(treasure.name)}」</p></div></div>
+    <table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
+    <h3>最終得点</h3>
+    <ol class="final-scores">${f.finalScores.map((s) => `<li>${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>
+    ${winner ? `<p class="winner">名探偵は ${esc(winner.name)}!</p>` : ""}
+  </div>`);
+  root.append(finaleActions());
+  return root;
+}
+
+render();

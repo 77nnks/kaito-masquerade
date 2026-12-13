@@ -1,0 +1,119 @@
+:root {
+  --bg: #141225;
+  --bg2: #1e1a35;
+  --panel: #262043;
+  --ink: #ece6d6;
+  --muted: #9c95b5;
+  --gold: #e0b23c;
+  --red: #d6304a;
+  --ok: #3fae6a;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  color: var(--ink);
+  background: radial-gradient(ellipse at top, #2c2450 0%, var(--bg) 60%);
+  min-height: 100vh;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button {
+  background: var(--panel); color: var(--ink); border: 1px solid #4a4170; border-radius: 6px;
+  padding: 8px 14px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--gold); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--gold); color: #1b1526; border-color: var(--gold); font-weight: bold; }
+input { background: #0e0c1b; color: var(--ink); border: 1px solid #4a4170; border-radius: 6px; padding: 8px 10px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85em; }
+.error { color: #ff8a9a; }
+h1, h2, h3 { font-weight: normal; letter-spacing: 0.08em; }
+h2 { color: var(--gold); }
+
+/* タイトル */
+.title-screen { max-width: 520px; margin: 8vh auto; text-align: center; display: flex; flex-direction: column; gap: 16px; }
+.title-screen h1 { font-size: 2.6em; color: var(--gold); margin: 0; text-shadow: 0 0 24px rgba(224, 178, 60, 0.35); }
+.title-screen .subtitle { color: var(--muted); }
+.title-screen label { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.title-actions { display: flex; flex-direction: column; gap: 10px; }
+.join-row { display: flex; gap: 8px; }
+.join-row input { flex: 1; text-transform: uppercase; letter-spacing: 0.3em; text-align: center; }
+details.server { color: var(--muted); text-align: left; }
+details.server input { width: 70%; margin: 6px 6px 0 0; }
+
+/* 共通レイアウト */
+.topbar { display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: rgba(0, 0, 0, 0.35); border-bottom: 1px solid #3a3260; }
+.topbar .phase { margin-left: 10px; color: var(--gold); }
+.conn-warn { margin-left: 10px; color: #ff8a9a; }
+.timer { margin-left: auto; font-variant-numeric: tabular-nums; }
+.timer.urgent { color: #ff8a9a; }
+.players { display: flex; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.players li.me { color: var(--gold); }
+.players li.off { opacity: 0.4; }
+.layout { display: grid; grid-template-columns: 1fr 300px; gap: 16px; padding: 16px 20px; }
+.stage { min-width: 0; }
+.notebook { background: var(--bg2); border: 1px solid #3a3260; border-radius: 10px; padding: 12px; align-self: start; position: sticky; top: 12px; }
+.notebook h3 { margin: 0 0 6px; color: var(--gold); }
+.notebook h4 { margin: 14px 0 6px; }
+.nb-guests { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.nb-guest small { display: block; color: var(--muted); font-size: 0.85em; }
+.nb-guest { display: flex; align-items: center; gap: 4px; padding: 2px 6px; font-size: 0.78em; text-align: left; }
+.nb-guest.crossed, .accuse-guest.crossed { opacity: 0.3; text-decoration: line-through; }
+.nb-clues { padding-left: 18px; font-size: 0.9em; }
+.nb-clues li { margin-bottom: 6px; }
+.nb-treasures { padding-left: 18px; font-size: 0.9em; }
+.tag { display: inline-block; font-size: 0.75em; padding: 1px 6px; border-radius: 4px; margin-right: 6px; background: #3a3260; }
+.clue-decisive .tag { background: var(--gold); color: #1b1526; }
+.clue-witness .tag { background: #3a7bd5; }
+.clue-rumor .tag { background: #6b5d7a; }
+
+/* 待合室・開幕 */
+.big-code { font-size: 1.8em; letter-spacing: 0.3em; color: var(--gold); }
+.lobby-players { font-size: 1.2em; }
+.notice { border: 1px solid var(--gold); padding: 16px; border-radius: 8px; color: var(--gold); font-size: 1.3em; text-align: center; background: rgba(224, 178, 60, 0.06); }
+.notice span { font-size: 0.75em; color: var(--ink); }
+.guest-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.guest { margin: 0; text-align: center; background: var(--bg2); border-radius: 8px; padding: 8px; }
+.guest small { color: var(--muted); }
+
+/* ミニゲーム */
+.mg-intro { margin-bottom: 12px; }
+.mg-status { margin-top: 14px; color: var(--muted); }
+.mg-status.wrong { color: #ff8a9a; }
+.mg-status.solved { color: var(--ok); }
+.log-box { background: #efe7d6; color: #2b2230; border-radius: 6px; padding: 8px 16px; margin-bottom: 12px; }
+.log-box h3 { margin: 4px 0; }
+.statements { display: flex; flex-direction: column; gap: 8px; }
+.statement { text-align: left; padding: 12px; }
+.statement .speaker { display: block; color: var(--gold); font-size: 0.85em; }
+.ruled-out { opacity: 0.35; border-color: var(--red) !important; }
+.picked { border-color: var(--ok) !important; box-shadow: 0 0 12px rgba(63, 174, 106, 0.5); }
+.fp-row { display: flex; gap: 28px; align-items: center; justify-content: center; }
+.fp-target { text-align: center; }
+.fp-label { color: var(--gold); margin-bottom: 4px; }
+.fp-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 10px; justify-content: center; }
+.fp-card { padding: 6px; background: transparent; }
+.letter { background: #efe7d6; color: #2b2230; border-radius: 6px; padding: 16px; text-align: center; margin-bottom: 12px; }
+.letter-hint { margin-bottom: 8px; }
+.cipher-text { font-size: 2em; letter-spacing: 0.25em; }
+.cipher-table { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 12px; }
+.cipher-table .cell { background: var(--bg2); border-radius: 4px; padding: 4px; text-align: center; display: flex; justify-content: space-around; }
+.cipher-table .sym { font-size: 1.3em; }
+.cipher-table .ltr { color: var(--gold); font-family: monospace; font-size: 1.2em; }
+.cipher-form { display: flex; gap: 8px; }
+.cipher-input { flex: 1; font-family: monospace; font-size: 1.4em; letter-spacing: 0.2em; }
+
+/* 結果・告発・結末 */
+.ranking { border-collapse: collapse; width: 100%; margin: 8px 0 16px; }
+.ranking th, .ranking td { border-bottom: 1px solid #3a3260; padding: 6px 8px; text-align: left; }
+.ranking tr.me td { color: var(--gold); }
+.clue-card { background: var(--bg2); border: 1px solid var(--gold); border-radius: 8px; padding: 12px 16px; font-size: 1.15em; }
+.accuse-guests { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.accuse-guest { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.accuse-treasures { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.selected { border-color: var(--gold) !important; background: #3a3260; box-shadow: 0 0 10px rgba(224, 178, 60, 0.4); }
+.reveal { display: flex; align-items: center; gap: 20px; }
+.culprit-name { font-size: 1.4em; }
+.hit { color: var(--ok); }
+.miss { color: var(--muted); }
+.winner { font-size: 1.6em; color: var(--gold); }
+.finale-actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; }

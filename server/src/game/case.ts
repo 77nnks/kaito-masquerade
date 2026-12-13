@@ -1,0 +1,157 @@
+// 事件(招待客8人・犯人・盗品)の生成と、手がかりの作成
+import {
+  type Clue,
+  type ClueKind,
+  type Gloves,
+  type Guest,
+  type Height,
+  type MaskColor,
+  type Perfume,
+  type Treasure,
+  GLOVES_LABEL,
+  MASK_LABEL,
+  PERFUME_LABEL,
+} from "../../../shared/src/protocol";
+import { type Rng, pick, shuffle } from "./rng";
+
+const GUEST_NAMES = [
+  "紅薔薇の伯爵夫人",
+  "白髭の老提督",
+  "銀狐の画商",
+  "眠たげな詩人",
+  "双子の姉",
+  "双子の弟",
+  "仮面の楽団長",
+  "遅れてきた令嬢",
+  "古書蒐集家",
+  "無口な庭師",
+  "噂好きの男爵",
+  "旅の占い師",
+];
+
+const TREASURE_NAMES = ["青い涙のサファイア", "月影の懐中時計", "女王の肖像画", "黄金の仮面"];
+
+const MASKS: MaskColor[] = ["red", "blue", "gold", "green"];
+const HEIGHTS: Height[] = ["tall", "short"];
+const GLOVES: Gloves[] = ["white", "black"];
+const PERFUMES: Perfume[] = ["rose", "jasmine", "none"];
+
+export interface CaseFile {
+  guests: Guest[];
+  treasures: Treasure[];
+  culpritId: number;
+  treasureId: number;
+}
+
+export function generateCase(rng: Rng): CaseFile {
+  // 特徴の組み合わせが重ならない8人を作る(全員を見分けられるように)
+  const combos: Omit<Guest, "id" | "name">[] = [];
+  for (const mask of MASKS)
+    for (const height of HEIGHTS)
+      for (const gloves of GLOVES)
+        for (const perfume of PERFUMES) combos.push({ mask, height, gloves, perfume });
+  const chosen = shuffle(rng, combos).slice(0, 8);
+  const names = shuffle(rng, GUEST_NAMES).slice(0, 8);
+  const guests: Guest[] = chosen.map((c, i) => ({ id: i, name: names[i], ...c }));
+  const treasures: Treasure[] = TREASURE_NAMES.map((name, id) => ({ id, name }));
+  return {
+    guests,
+    treasures,
+    culpritId: Math.floor(rng() * guests.length),
+    treasureId: Math.floor(rng() * treasures.length),
+  };
+}
+
+// プレイヤーごとの「本当の手がかりで消せた候補」
+export interface Knowledge {
+  eliminatedGuests: Set<number>;
+  eliminatedTreasures: Set<number>;
+}
+
+export function newKnowledge(): Knowledge {
+  return { eliminatedGuests: new Set(), eliminatedTreasures: new Set() };
+}
+
+type Trait =
+  | { key: "mask"; value: MaskColor }
+  | { key: "height"; value: Height }
+  | { key: "gloves"; value: Gloves }
+  | { key: "perfume"; value: Perfume };
+
+function allTraits(): Trait[] {
+  return [
+    ...MASKS.map((value) => ({ key: "mask", value }) as Trait),
+    ...HEIGHTS.map((value) => ({ key: "height", value }) as Trait),
+    ...GLOVES.map((value) => ({ key: "gloves", value }) as Trait),
+    ...PERFUMES.map((value) => ({ key: "perfume", value }) as Trait),
+  ];
+}
+
+function hasTrait(g: Guest, t: Trait): boolean {
+  return g[t.key] === t.value;
+}
+
+function negativeTraitText(t: Trait): string {
+  switch (t.key) {
+    case "mask":
+      return `怪盗の仮面は${MASK_LABEL[t.value]}ではない`;
+    case "height":
+      return t.value === "tall" ? "怪盗は背が高くない" : "怪盗は背が低くない";
+    case "gloves":
+      return `怪盗は${GLOVES_LABEL[t.value]}をしていなかった`;
+    case "perfume":
+      return t.value === "none" ? "現場にはかすかに香水が残っていた(怪盗は香水をつけている)" : `現場に${PERFUME_LABEL[t.value]}の香りはなかった`;
+  }
+}
+
+const ALIBI_PLACES = ["大広間でワルツを踊っていた", "温室で給仕と話し込んでいた", "食堂で乾杯の音頭をとっていた", "バルコニーで月を眺めていた"];
+
+function treasureClue(rng: Rng, c: CaseFile, k: Knowledge, round: number, kind: ClueKind): Clue | null {
+  const remaining = c.treasures.filter((t) => t.id !== c.treasureId && !k.eliminatedTreasures.has(t.id));
+  if (remaining.length === 0) return null;
+  const t = pick(rng, remaining);
+  k.eliminatedTreasures.add(t.id);
+  return { kind, round, text: `盗まれたのは「${t.name}」ではない` };
+}
+
+export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, round: number): Clue {
+  const remainingInnocents = c.guests.filter((g) => g.id !== c.culpritId && !k.eliminatedGuests.has(g.id));
+  const culprit = c.guests[c.culpritId];
+
+  if (kind === "decisive") {
+    // 犯人が持たない特徴のうち、まだ消していない候補を2～3人消せるものを選ぶ
+    const options = allTraits()
+      .filter((t) => !hasTrait(culprit, t))
+      .map((t) => ({ t, elim: remainingInnocents.filter((g) => hasTrait(g, t)) }))
+      .filter((o) => o.elim.length > 0);
+    const ideal = options.filter((o) => o.elim.length >= 2 && o.elim.length <= 3);
+    const pool = ideal.length > 0 ? ideal : options.sort((a, b) => Math.abs(a.elim.length - 2.5) - Math.abs(b.elim.length - 2.5)).slice(0, 1);
+    const lines: string[] = [];
+    if (pool.length > 0) {
+      const chosen = pick(rng, pool);
+      chosen.elim.forEach((g) => k.eliminatedGuests.add(g.id));
+      lines.push(negativeTraitText(chosen.t));
+    }
+    const tc = treasureClue(rng, c, k, round, kind);
+    if (tc) lines.push(tc.text);
+    if (lines.length === 0) lines.push("あなたの推理を裏づける新しい証拠は見つからなかった。もう答えは見えているはずだ");
+    return { kind, round, text: lines.join("。") };
+  }
+
+  if (kind === "witness") {
+    if (remainingInnocents.length > 0) {
+      const g = pick(rng, remainingInnocents);
+      k.eliminatedGuests.add(g.id);
+      return { kind, round, text: `事件の時刻、${g.name}は${pick(rng, ALIBI_PLACES)}(怪盗ではない)` };
+    }
+    return treasureClue(rng, c, k, round, kind) ?? { kind, round, text: "目撃者たちの話は、これまでの推理と一致している" };
+  }
+
+  // うわさ話: 7割は本当、3割は犯人をかばう嘘
+  if (rng() < 0.7 && remainingInnocents.length > 0) {
+    const g = pick(rng, remainingInnocents);
+    // うわさは確かではないので、消した扱いにはしない
+    return { kind, round, text: `うわさでは、${g.name}にはアリバイがあるらしい` };
+  }
+  return { kind, round, text: `うわさでは、${culprit.name}にはアリバイがあるらしい` };
+}
