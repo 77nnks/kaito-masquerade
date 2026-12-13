@@ -12,5 +12,10 @@
     "@tauri-apps/cli": "^2.13.1",
     "typescript": "^5.9.3",
     "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cinzel-decorative": "^5.3.1",
+    "@fontsource/shippori-mincho": "^5.3.1"
   }
 }

@@ -16,7 +16,9 @@ import {
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
-import { guestSvg } from "./art";
+import { guestSvg, titleArtSvg } from "./art";
+import { loadAssets } from "./assets";
+import { isMuted, setMuted, sfx } from "./sfx";
 import { el, esc } from "./dom";
 import { type MinigameView, mountMinigame } from "./minigames";
 import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
@@ -104,6 +106,7 @@ function onServer(msg: ServerMsg) {
       break;
     case "answerResult":
       minigame?.onResult(msg.correct, msg.penaltyMs);
+      answerEffect(msg.correct);
       return;
     case "roundResult":
       state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue };
@@ -143,7 +146,9 @@ function render() {
     minigame = null;
     app.innerHTML = "";
     if (!inRoom) {
-      app.append(state.view === "cases" ? casesScreen() : titleScreen());
+      const scr = state.view === "cases" ? casesScreen() : titleScreen();
+      scr.classList.add("screen-in");
+      app.append(scr, muteToggle());
       return;
     }
     app.append(
@@ -152,6 +157,8 @@ function render() {
     );
     const stage = app.querySelector<HTMLElement>(".stage")!;
     mountStage(stage);
+    stage.firstElementChild?.classList.add("screen-in");
+    phaseBanner();
   } else if (!inRoom) {
     return;
   } else {
@@ -160,6 +167,81 @@ function render() {
   renderTopbar();
   renderNotebook();
 }
+
+// ---------------- 演出 ----------------
+
+let lastBannerKey = "";
+/** フェーズが変わったときに大きく見出しを出す */
+function phaseBanner() {
+  const p = state.phase;
+  let en = "";
+  let ja = "";
+  let sub = "";
+  if (p.kind === "intro") [en, ja, sub] = ["THE MASQUERADE", "舞踏会の幕が上がる", state.solo ? `事件ファイル${state.solo.id}「${state.solo.title}」` : "怪盗は招待客の中に"];
+  else if (p.kind === "minigame") [en, ja, sub] = [`INVESTIGATION ${p.round}`, `捜査 ${p.round}`, MINIGAME_LABEL[p.game]];
+  else if (p.kind === "accusation") [en, ja, sub] = ["ACCUSATION", "告発の時間", "仮面の下の素顔を暴け"];
+  else return;
+  const key = `${p.kind}-${"round" in p ? p.round : ""}`;
+  if (key === lastBannerKey) return;
+  lastBannerKey = key;
+  sfx("phase");
+  const b = el(`<div class="phase-banner"><div class="inner"><div class="en">${en}</div><div class="line"></div>
+    <div class="ja">${esc(ja)}</div><div class="line"></div><div class="sub">${esc(sub)}</div></div></div>`);
+  document.body.append(b);
+  setTimeout(() => b.remove(), 1700);
+}
+
+/** 正解・不正解のはんこと効果音 */
+function answerEffect(correct: boolean) {
+  const area = app.querySelector<HTMLElement>(".mg-area");
+  if (!area) return;
+  sfx(correct ? "correct" : "wrong");
+  area.classList.remove("flash-ok", "flash-ng", "shake");
+  void area.offsetWidth;
+  area.classList.add(correct ? "flash-ok" : "flash-ng");
+  if (!correct) area.classList.add("shake");
+  const stamp = el(`<div class="stamp ${correct ? "ok" : "ng"}">${correct ? "解明!" : "ちがう…"}</div>`);
+  area.append(stamp);
+  if (!correct) setTimeout(() => stamp.remove(), 1500);
+}
+
+/** ミニゲーム開始前の 3・2・1 */
+function countdown(area: HTMLElement, done: () => void) {
+  const box = el(`<div class="countdown"></div>`);
+  area.append(box);
+  const steps = ["3", "2", "1", "捜査開始"];
+  steps.forEach((t, i) =>
+    setTimeout(() => {
+      if (!box.isConnected) return;
+      box.innerHTML = `<span${i === 3 ? ' style="font-size:3em;font-family:var(--mincho)"' : ""}>${t}</span>`;
+      sfx(i === 3 ? "go" : "count");
+      if (i === 3)
+        setTimeout(() => {
+          box.remove();
+          done();
+        }, 450);
+    }, i * 600),
+  );
+}
+
+function muteToggle(): HTMLElement {
+  const b = el(`<button class="mute-toggle">${isMuted() ? "🔇 音なし" : "🔊 音あり"}</button>`);
+  b.addEventListener("click", () => {
+    setMuted(!isMuted());
+    b.textContent = isMuted() ? "🔇 音なし" : "🔊 音あり";
+  });
+  return b;
+}
+
+function ornateTitle(en: string, ja: string): string {
+  return `<div class="ornate-title"><span class="en">${en}</span><span class="ja">${ja}</span></div>`;
+}
+
+// ボタンを押したときの音
+document.addEventListener("pointerdown", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (b && !b.disabled && !b.classList.contains("mute-toggle")) sfx("click");
+});
 
 function renderTopbar() {
   const bar = app.querySelector<HTMLElement>(".topbar");
@@ -179,7 +261,7 @@ function renderTopbar() {
       state.solo ? `事件ファイル${state.solo.id} <strong>${esc(state.solo.title)}</strong>` : `部屋 <strong>${esc(state.code ?? "")}</strong>`
     } <span class="phase">${phaseLabel[p.kind]}${roundText}</span>
       ${state.status !== "open" ? `<span class="conn-warn">再接続中…</span>` : ""}</div>
-    <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}"></div>
+    <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}" data-total="${phaseTotal(p)}"></div>
     <ul class="players">${state.players
       .map(
         (pl) =>
@@ -187,6 +269,10 @@ function renderTopbar() {
       )
       .join("")}</ul>`;
   tickTimer();
+}
+
+function phaseTotal(p: Phase): number {
+  return p.kind === "minigame" ? 90 : p.kind === "accusation" ? 90 : p.kind === "lobby" || p.kind === "finale" ? 0 : 30;
 }
 
 function tickTimer() {
@@ -198,7 +284,18 @@ function tickTimer() {
     return;
   }
   const left = Math.max(0, Math.ceil((ends - (Date.now() + state.clockOffset)) / 1000));
-  t.textContent = `残り ${left} 秒`;
+  const total = Number(t.dataset.total) || 90;
+  const frac = Math.min(1, left / total);
+  const ang = frac * 2 * Math.PI;
+  const x = 17 + 13 * Math.sin(ang);
+  const y = 17 - 13 * Math.cos(ang);
+  t.innerHTML = `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#140d1c" stroke="#d9b45a" stroke-width="2"/>
+    <path d="M17 17 L17 4 A13 13 0 ${frac > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z" fill="${left <= 10 ? "#d6304a" : "#d9b45a"}" opacity="0.75"/>
+    <circle cx="17" cy="17" r="2" fill="#f6dc8c"/><rect x="15" y="-1" width="4" height="4" fill="#d9b45a"/></svg><span>${left}</span>`;
+  if (left <= 5 && left > 0 && t.dataset.lastTick !== String(left)) {
+    t.dataset.lastTick = String(left);
+    sfx("tick");
+  }
   t.classList.toggle("urgent", left <= 10);
 }
 setInterval(tickTimer, 250);
@@ -207,7 +304,7 @@ function renderNotebook() {
   const nb = app.querySelector<HTMLElement>(".notebook");
   if (!nb) return;
   if (state.guests.length === 0) {
-    nb.innerHTML = `<h3>探偵手帳</h3><p class="muted">ゲームが始まると、招待客と手がかりがここに並びます。</p>`;
+    nb.innerHTML = `<h3>探偵手帳</h3><p class="muted small">ゲームが始まると、招待客と手がかりがここに並びます。</p>`;
     return;
   }
   nb.innerHTML = `<h3>探偵手帳</h3>
@@ -248,14 +345,18 @@ function traitText(g: Guest): string {
 function titleScreen(): HTMLElement {
   const savedName = localStorage.getItem("km.name") ?? "";
   const root = el(`<div class="title-screen">
-    <h1>怪盗と探偵の<br/>仮面舞踏会</h1>
+    <div class="title-art">${titleArtSvg()}</div>
+    <h1><span class="en">Le Bal Masqué</span><span class="ja">怪盗と探偵の<br/>仮面舞踏会</span></h1>
     <p class="subtitle">今宵、舞踏会に怪盗がまぎれ込む。招待客8人の中から正体を暴け。</p>
     ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
+    <div class="panel">
     <label>探偵の名前 <input class="name" maxlength="16" value="${esc(savedName)}" placeholder="例: のん"/></label>
     <div class="title-actions">
-      <button class="create primary">部屋を作る</button>
-      <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">参加する</button></div>
-      <button class="solo">1人で遊ぶ(事件ファイル)</button>
+      <button class="create primary big">舞踏会を開く(部屋を作る)</button>
+      <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">招待に応じる</button></div>
+      <div class="or">― または ―</div>
+      <button class="solo">1人で事件に挑む(事件ファイル)</button>
+    </div>
     </div>
     <details class="server"><summary>サーバー設定</summary>
       <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
@@ -348,7 +449,7 @@ function startSolo(def: CaseFileDef) {
 function casesScreen(): HTMLElement {
   const progress = loadProgress();
   const root = el(`<div class="cases-screen">
-    <h2>事件ファイル</h2>
+    ${ornateTitle("CASE FILES", "事件ファイル")}
     <p class="muted">CPUのライバル探偵2人と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p>
     <div class="case-list"></div>
     <button class="back">タイトルへ戻る</button>
@@ -385,12 +486,21 @@ function mountStage(stage: HTMLElement) {
       stage.append(introScreen());
       break;
     case "minigame": {
-      stage.append(el(`<h2 class="mg-title">捜査${p.round}: ${MINIGAME_LABEL[p.game]}</h2>`));
+      stage.append(el(`<div class="mg-head"><h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2></div>`));
       const area = el(`<div class="mg-area mg-${p.game}"></div>`);
       stage.append(area);
       if (state.puzzle && state.puzzle.round === p.round) {
-        minigame = mountMinigame(area, state.puzzle.puzzle, state.guests, (answer, elapsedMs) =>
-          state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
+        const puzzle = state.puzzle.puzzle;
+        // 幕間の見出しが消えるのを待ってから 3・2・1
+        setTimeout(
+          () =>
+            countdown(area, () => {
+              if (!area.isConnected) return;
+              minigame = mountMinigame(area, puzzle, state.guests, (answer, elapsedMs) =>
+                state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
+              );
+            }),
+          1300,
         );
       } else {
         area.append(el(`<p class="muted">問題を受け取っています…</p>`));
@@ -436,8 +546,8 @@ function readyBarEl(): HTMLElement {
 
 function lobbyScreen(): HTMLElement {
   const isHost = me()?.isHost;
-  const root = el(`<div class="lobby">
-    <h2>待合室</h2>
+  const root = el(`<div class="lobby panel">
+    ${ornateTitle("ANTECHAMBER", "控えの間")}
     <p>友達に部屋コード <strong class="big-code">${esc(state.code ?? "")}</strong> を伝えてください(最大4人)。</p>
     <ul class="lobby-players">${state.players.map((p) => `<li>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.myId ? "(あなた)" : ""}</li>`).join("")}</ul>
     ${
@@ -452,7 +562,9 @@ function lobbyScreen(): HTMLElement {
 
 function introScreen(): HTMLElement {
   const root = el(`<div class="intro">
-    <div class="notice">予告状<br/><span>今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗</span></div>
+    <div class="notice"><div class="head">予 告 状</div><span>今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗</span>
+      <svg class="seal" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#8c1f3a"/><circle cx="24" cy="24" r="15" fill="none" stroke="#5a1426" stroke-width="2"/>
+      <path d="M12 22 Q24 14 36 22 L34 28 Q29 25 24 28 Q19 25 14 28 Z" fill="#f6dc8c"/></svg></div>
     ${state.solo ? `<p class="case-lead">事件ファイル${state.solo.id}「${esc(state.solo.title)}」 ── ${esc(state.solo.intro)}</p>` : ""}
     <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。</p>
     <div class="guest-gallery">${state.guests
@@ -468,6 +580,7 @@ function introScreen(): HTMLElement {
 function roundResultScreen(): HTMLElement {
   const r = state.roundResult;
   if (!r) return el(`<p class="muted">結果を集計しています…</p>`);
+  sfx("clue");
   const rows = r.ranking
     .map(
       (x, i) =>
@@ -476,7 +589,7 @@ function roundResultScreen(): HTMLElement {
     )
     .join("");
   const root = el(`<div class="round-result">
-    <h2>捜査${r.round}の結果</h2>
+    ${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}
     <table class="ranking"><thead><tr><th>順位</th><th>探偵</th><th>タイム</th><th>点</th><th>手がかり</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${esc(r.clue.text)}</p>
     ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります</p>` : ""}</div>
@@ -496,7 +609,7 @@ function accusationScreen(): HTMLElement {
   let treasureId: number | null = null;
   const already = state.myId ? state.accusedIds.includes(state.myId) : false;
   const root = el(`<div class="accusation">
-    <h2>告発の時間</h2>
+    ${ornateTitle("ACCUSATION", "告発の時間")}
     <p>怪盗だと思う招待客と、盗まれた品を選んでください。全員同時に発表されます。</p>
     <div class="accuse-guests"></div>
     <div class="accuse-treasures"></div>
@@ -586,6 +699,7 @@ function finaleScreen(): HTMLElement {
   const culprit = state.guests.find((g) => g.id === f.culpritId)!;
   const treasure = state.treasures.find((t) => t.id === f.treasureId)!;
   const winner = f.finalScores[0];
+  sfx("reveal");
   const accRows = f.accusations
     .map((a) => {
       const g = state.guests.find((x) => x.id === a.guestId);
@@ -595,8 +709,8 @@ function finaleScreen(): HTMLElement {
     })
     .join("");
   const root = el(`<div class="finale">
-    <h2>仮面の下の素顔</h2>
-    <div class="reveal">${guestSvg(culprit, 120)}<div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
+    ${ornateTitle("UNMASKED", "仮面の下の素顔")}
+    <div class="reveal"><div class="culprit-art">${guestSvg(culprit, 130)}</div><div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
       <p>盗まれたのは「${esc(treasure.name)}」</p></div></div>
     <table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
     <h3>最終得点</h3>
@@ -608,4 +722,4 @@ function finaleScreen(): HTMLElement {
   return root;
 }
 
-render();
+void loadAssets().finally(render);
