@@ -21,6 +21,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: 通信の形を変えたら版を上げているか
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          scripts/check-protocol-version.sh "${{ github.event.pull_request.base.sha }}"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -53,7 +58,7 @@ jobs:
         shell: bash
         run: |
           curl -fsS --max-time 10 http://localhost:8787/health |
-            jq -e '.ok == true and .name == "kaito-masquerade" and (.version | type == "string" and length > 0)'
+            jq -e '.ok == true and .name == "kaito-masquerade" and (.version | type == "string" and length > 0) and (.protocol | type == "number")'
       - name: 通信だけの通し確認(smoke)
         run: node server/scripts/smoke.mjs http://localhost:8787
       - name: ブラウザで遊ぶ確認(画面遷移・設定・1人・2人・全種目の練習)
@@ -70,3 +75,29 @@ jobs:
             wrangler.log
             vite.log
           retention-days: 7
+
+  # アプリの中身(Rust・Tauri の設定)や Windows のビルド手順を変えた PR だけ、Windows で実際にビルドしてみる。
+  # (main に入ってから初めて壊れていると分かると、サーバーだけ新しくなって遊べなくなるため)
+  windows-changes:
+    name: Windowsビルドが要るか
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.diff.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          echo "needed=$(echo "$FILES" | grep -qE '^client/src-tauri/|^client/package\.json$|^\.github/workflows/(build-windows|release)\.yml$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windowsのビルド(試し)
+    needs: windows-changes
+    if: needs.windows-changes.outputs.needed == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit

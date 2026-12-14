@@ -1,7 +1,8 @@
 // Cloudflare Worker: 部屋コードの発行と、部屋(Durable Object)へのWebSocket中継
 import { DurableObject } from "cloudflare:workers";
-import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
+import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 import { Game } from "./game/game";
+import { checkProtocol } from "./game/version";
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
@@ -32,7 +33,7 @@ export default {
 
     if (url.pathname === "/") return json({ ok: true, name: "kaito-masquerade" });
     if (url.pathname === "/health") {
-      const response = json({ ok: true, name: "kaito-masquerade", version: env.CF_VERSION_METADATA.id });
+      const response = json({ ok: true, name: "kaito-masquerade", version: env.CF_VERSION_METADATA.id, protocol: PROTOCOL_VERSION });
       response.headers.set("Cache-Control", "no-store");
       return response;
     }
@@ -96,6 +97,14 @@ export class Room extends DurableObject<Env> {
       const playerId = this.sockets.get(server);
       if (msg.t === "hello") {
         if (playerId) return;
+        // アプリと中継サーバーの版が合わなければ、部屋に入れずに理由を返す
+        const mismatch = checkProtocol(msg.protocol);
+        if (mismatch) {
+          server.send(JSON.stringify({ t: "error", message: mismatch.message, update: mismatch.update } satisfies ServerMsg));
+          server.close(4002, "version");
+          this.sockets.delete(server);
+          return;
+        }
         // 同じプレイヤーIDの古い接続があれば閉じる(再接続)
         if (msg.playerId) {
           for (const [ws, id] of this.sockets) {

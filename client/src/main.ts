@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS, type AchievementDef, achievementName } from "../../shared/src/achievements";
 import { judgeFinale, myTitle, noteKind, setMyTitle, stats, unlocked } from "./achievements";
-import { AVATAR_COUNT, AVATAR_LABEL } from "../../shared/src/protocol";
+import { AVATAR_COUNT, AVATAR_LABEL, PROTOCOL_VERSION, RELEASES_URL } from "../../shared/src/protocol";
 import { avatarHtml, myAvatar, setMyAvatar } from "./avatars";
 import "./style.css";
 import { fitToWindow, growToFit } from "./fit";
@@ -47,7 +47,8 @@ import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
 import { LocalConnection } from "./local";
 import { generateCase } from "../../server/src/game/case";
 import { checkAnswer, generatePuzzle } from "../../server/src/game/minigames";
-import { Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { checkForUpdate } from "./updater";
+import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 
 // ---------------- 状態 ----------------
 
@@ -83,6 +84,7 @@ interface State {
   solvedRounds: Set<number>; // この試合で自分が解いた捜査
   insider: { culpritId: number; treasureId: number } | null; // 自分が内通者のときだけ
   error: string | null;
+  needUpdate: boolean; // 版が古くて部屋に入れなかった(最新版の場所を出す)
 }
 
 const state: State = {
@@ -118,6 +120,7 @@ const state: State = {
   solvedRounds: new Set(),
   insider: null,
   error: null,
+  needUpdate: false,
 };
 
 const app = document.getElementById("app")!;
@@ -263,6 +266,7 @@ function onServer(msg: ServerMsg) {
     case "error":
       // 参加できなかった(部屋がない・始まっている など)。タイトルに戻して理由を出す
       state.error = msg.message;
+      state.needUpdate = msg.update === "app";
       leaveRoom("title");
       titleOnline = true; // 「みんなで遊ぶ」の画面に戻して、コードを入れ直せるように
       screenKey = "";
@@ -508,6 +512,7 @@ document.addEventListener("pointerdown", unlock, { capture: true });
 document.addEventListener("keydown", unlock, { capture: true });
 followScene(trackFor);
 initSettings({ scene: trackFor, inGame: () => !!(state.conn && state.code) });
+void checkForUpdate();
 
 function ornateTitle(en: string, ja: string): string {
   return `<div class="ornate-title"><span class="en">${en}</span><span class="ja">${ja}</span></div>`;
@@ -767,6 +772,7 @@ function titleScreen(): HTMLElement {
     </div>
     <div class="title-side">
     ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
+    ${state.error && state.needUpdate ? `<div class="update-row"><input class="update-url" readonly value="${esc(RELEASES_URL)}"/><button class="copy-update" type="button">URLをコピー</button></div>` : ""}
     <div class="panel">
     <div class="avatar-pick-label">探偵の顔</div>
     <div class="avatar-pick">${Array.from({ length: AVATAR_COUNT }, (_, i) => `<button type="button" class="av-btn ${i === myAvatar() ? "selected" : ""}" data-av="${i}" title="${AVATAR_LABEL[i]}">${avatarHtml(i, 46)}</button>`).join("")}</div>
@@ -788,9 +794,20 @@ function titleScreen(): HTMLElement {
       <button class="online-back">← もどる</button>
     </div>
     </div>
+    <p class="app-build small">版 ${esc(APP_BUILD)}(通信 v${PROTOCOL_VERSION})</p>
     </div>
   </div>`);
   const nameInput = root.querySelector<HTMLInputElement>(".name")!;
+  root.querySelector(".copy-update")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    try {
+      await navigator.clipboard.writeText(RELEASES_URL);
+      b.textContent = "✓ コピー済(ブラウザに貼って開く)";
+    } catch {
+      root.querySelector<HTMLInputElement>(".update-url")?.select();
+      b.textContent = "コピー失敗(選んでCtrl+C)";
+    }
+  });
   // タイトルは2段: はじめのメニューと、「みんなで遊ぶ」(部屋を作る・入る)
   const menu = root.querySelector<HTMLElement>(".title-menu")!;
   const online = root.querySelector<HTMLElement>(".title-online")!;
@@ -855,6 +872,7 @@ function titleScreen(): HTMLElement {
       enter(await createRoom());
     } catch (err) {
       state.error = `${(err as Error).message}(サーバー: ${getServerUrl()})`;
+      state.needUpdate = false;
       titleOnline = true;
       screenKey = "";
       render();

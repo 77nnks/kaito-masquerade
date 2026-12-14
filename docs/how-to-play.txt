@@ -5,8 +5,10 @@
 画面写真つきの説明: https://github.com/77nnks/kaito-masquerade#readme
 
 ■ 起動
-  このフォルダの kaito-masquerade.exe をダブルクリックします。インストールは不要です。
+  このフォルダの kaito-masquerade.exe をダブルクリックします(zip版。インストールは不要です)。
   (zipを開いただけの状態ではなく、「すべて展開」してから起動してください)
+  インストーラ版(kaito-masquerade-setup.exe)なら、新しい版が出たときにボタン1つで更新できます。
+  https://github.com/77nnks/kaito-masquerade/releases/latest
   (Windows 10/11 には必要な WebView2 が最初から入っています)
 
   「WindowsによってPCが保護されました」と出たら、
@@ -69,7 +71,7 @@
 
 ■ うまくいかないとき
   ・部屋に入れない: 部屋コード(英字4文字)を確認。時間がたった部屋は作り直してもらってください。
-  ・表示や進行がおかしい: 全員が最新版か確認してください。最新版は
+  ・「アプリの版が古いため…」と出た/表示や進行がおかしい: 最新版に入れ替えてください。最新版は
     https://github.com/77nnks/kaito-masquerade/releases/latest
   ・新しい版に入れ替えても、1人モードの進み具合や実績は消えません。
   ・「サーバー設定」は、配った人に言われたときだけ変えてください。

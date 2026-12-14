@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { solve } from "./smoke-solver.mjs";
 
 const base = process.argv[2] ?? "http://localhost:8787";
+// 通信の版はサーバーの /health から受け取る(版が合わないと部屋に入れない)
+const { protocol } = await (await fetch(`${base}/health`)).json();
+assert.equal(typeof protocol, "number", "/health が通信の版を返していません");
 
 function player(name, code) {
   return new Promise((resolve, reject) => {
@@ -11,7 +14,7 @@ function player(name, code) {
     const p = { name, ws, results: [], tried: 0, puzzle: null, round: 0, guests: [], done: null, history: [], last: null };
     p.done = new Promise((res) => (p.finish = res));
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: "hello", name }));
+      ws.send(JSON.stringify({ t: "hello", name, protocol }));
     };
     ws.onerror = reject;
     ws.onmessage = (ev) => {

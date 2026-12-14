@@ -1,4 +1,4 @@
-# Windows版のzipを作る。main にクライアントの変更が入ると release.yml から呼ばれ、GitHub の Releases に載る。
+# Windows版のzipとインストーラ(自動更新つき)を作る。main にクライアントの変更が入ると release.yml から呼ばれ、GitHub の Releases に載る。
 # 手動で実行したときは、実行結果ページの Artifacts からダウンロードする。
 name: Build Windows zip
 
@@ -33,20 +33,53 @@ jobs:
           workspaces: client/src-tauri
       - run: npm ci
       - name: Build
+        shell: bash
         env:
           VITE_SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL }}
-        run: npm run tauri -w client -- build --no-bundle
-      - name: Zip
+          # Releases に載せるときは build-N をタイトルに出す(載せない試しのビルドは「試作 N」)
+          VITE_APP_BUILD: ${{ inputs.release && format('build-{0}', github.run_number) || format('試作 {0}', github.run_number) }}
+          # 自動更新の署名鍵(パスワードなし)。Releases に載せるときは必須
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          # 自動更新は版の数字で新旧を比べるので、ビルドごとに 0.1.<実行番号> にする
+          VERSION="0.1.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            CONFIG="{\"version\":\"$VERSION\"}"
+          elif [ "${{ inputs.release }}" = "true" ]; then
+            echo "::error::署名鍵(Secrets の TAURI_SIGNING_PRIVATE_KEY)がないため、自動更新できる版を作れません"
+            exit 1
+          else
+            # 署名鍵がない試しのビルドは、更新用のファイルを作らない
+            CONFIG="{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
+          fi
+          npm run tauri -w client -- build --config "$CONFIG"
+      - name: Zip とインストーラ
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item client/src-tauri/target/release/kaito-masquerade.exe out/
           Copy-Item docs/how-to-play.txt out/遊び方.txt
           Compress-Archive -Path out/* -DestinationPath kaito-masquerade-windows.zip
+          $setup = Get-ChildItem client/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName kaito-masquerade-setup.exe
+          if (Test-Path "$($setup.FullName).sig") { Copy-Item "$($setup.FullName).sig" kaito-masquerade-setup.exe.sig }
+      - name: 更新情報(latest.json)
+        if: ${{ inputs.release }}
+        shell: bash
+        run: |
+          jq -n --arg v "$VERSION" --arg sig "$(cat kaito-masquerade-setup.exe.sig)" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/kaito-masquerade-setup.exe" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $v, notes: "新しい版", pub_date: $date, platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
+          cat latest.json
       - uses: actions/upload-artifact@v4
         with:
           name: kaito-masquerade-windows
-          path: kaito-masquerade-windows.zip
+          path: |
+            kaito-masquerade-windows.zip
+            kaito-masquerade-setup.exe
       - name: Releases に載せる
         if: ${{ inputs.release }}
         shell: bash
@@ -56,23 +89,26 @@ jobs:
           TAG="build-${{ github.run_number }}"
           # 説明文は .github/release-notes.md から作る({{SHA}} をコミットに置き換える)
           sed "s/{{SHA}}/${GITHUB_SHA::7}/g" .github/release-notes.md > notes.md
-          gh release create "$TAG" kaito-masquerade-windows.zip \
+          gh release create "$TAG" kaito-masquerade-setup.exe kaito-masquerade-windows.zip latest.json \
             --target "${{ github.sha }}" --latest \
             --title "Windows版 $(date -u +%Y-%m-%d) #${{ github.run_number }}" \
             --notes-file notes.md
-      - name: 公開したzipをダウンロードしてビルド結果と照合
+      - name: 公開したファイルをダウンロードしてビルド結果と照合
         if: ${{ inputs.release }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP=kaito-masquerade-windows.zip
           for attempt in 1 2 3; do
-            if gh release download "build-${{ github.run_number }}" --pattern "$ZIP" --dir "published-$attempt"; then
-              git diff --no-index -- "$ZIP" "published-$attempt/$ZIP"
+            if gh release download "build-${{ github.run_number }}" --dir "published-$attempt"; then
+              for f in kaito-masquerade-windows.zip kaito-masquerade-setup.exe latest.json; do
+                git diff --no-index -- "$f" "published-$attempt/$f"
+              done
+              # 自動更新が見に行く「最新」の latest.json が、今回の版を指しているか
+              curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" | jq -e --arg v "$VERSION" '.version == $v'
               exit 0
             fi
             sleep 5
           done
-          echo "::error::公開したzipを取得できませんでした"
+          echo "::error::公開したファイルを取得できませんでした"
           exit 1
