@@ -215,6 +215,7 @@ function camera(root: HTMLElement, p: CameraPuzzle, guests: Guest[], send: (a: s
     clearInterval(tick);
     screen.classList.add("off");
     screen.innerHTML = `<div class="cctv-noise">映像は終了しました</div>`;
+    screen.classList.add("ended");
     form.hidden = false;
   }, p.viewMs);
 

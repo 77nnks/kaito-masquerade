@@ -815,6 +815,7 @@ function roundResultScreen(): HTMLElement {
 
 function accuseWaitingText(): string {
   const waiting = state.players.filter((p) => p.connected && !state.accusedIds.includes(p.id)).map((p) => p.name);
+  if (state.solo) return state.myId && state.accusedIds.includes(state.myId) ? "ライバルの告発を待っています" : "";
   return waiting.length ? `告発を待っています: ${waiting.join("、")}` : "全員の告発がそろいました";
 }
 

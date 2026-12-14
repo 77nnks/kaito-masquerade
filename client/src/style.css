@@ -523,3 +523,6 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 .nb-guest { padding: 3px 4px; gap: 2px; }
 .nb-guest .traits { gap: 1px; }
 .nb-guest .traits i { padding: 1px 2px; letter-spacing: -0.05em; }
+
+.cctv.ended { min-height: 0; padding: 6px 10px; }
+.cctv.ended .cctv-noise { position: static; height: auto; padding: 8px; }
