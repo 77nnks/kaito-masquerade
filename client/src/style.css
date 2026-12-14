@@ -1084,3 +1084,5 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .update-row { display: flex; gap: 6px; }
 .update-row .update-url { flex: 1; min-width: 0; }
 .app-build { margin: 0; text-align: right; opacity: 0.6; }
+.update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 120; display: flex; gap: 12px; align-items: center;
+  padding: 8px 14px; border: 1px solid #d9b45a; border-radius: 8px; background: rgba(28, 14, 40, 0.96); color: #fff3d6; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); }

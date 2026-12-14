@@ -47,6 +47,7 @@ import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
 import { LocalConnection } from "./local";
 import { generateCase } from "../../server/src/game/case";
 import { checkAnswer, generatePuzzle } from "../../server/src/game/minigames";
+import { checkForUpdate } from "./updater";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 
 // ---------------- 状態 ----------------
@@ -511,6 +512,7 @@ document.addEventListener("pointerdown", unlock, { capture: true });
 document.addEventListener("keydown", unlock, { capture: true });
 followScene(trackFor);
 initSettings({ scene: trackFor, inGame: () => !!(state.conn && state.code) });
+void checkForUpdate();
 
 function ornateTitle(en: string, ja: string): string {
   return `<div class="ornate-title"><span class="en">${en}</span><span class="ja">${ja}</span></div>`;

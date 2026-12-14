@@ -9,7 +9,7 @@
 - クライアント: Tauri 2 + TypeScript(Vite、フレームワークなし)。絵は ChatGPT で作った画像(`client/public/assets/img/`)と、コードで描く影絵風のSVG
 - 通信: Cloudflare Workers + Durable Objects(部屋ごとに1つのDOがWebSocketを中継)
 - 犯人・盗品・ミニゲームの正解はDOだけが持ち、手がかりは本人にだけ送る
-- 配布: Windows向けzip(GitHub Actionsでビルド)。Steamなし
+- 配布: Windows向けインストーラ(自動更新つき)とzip(GitHub Actionsでビルド)。Steamなし
 
 ## 構成
 
@@ -84,6 +84,9 @@ npm run typecheck
   - 差分判定・CI・必要な公開と確認がすべて成功した場合だけ `last-release` を進める。確認に失敗しても公開済みの変更は自動では元に戻らない
 - Releases の説明文は `.github/release-notes.md` をもとに作る(`{{SHA}}` はコミットに置き換わる)
 - zip の中身は `kaito-masquerade.exe` と `遊び方.txt`(`docs/how-to-play.txt` をコピー)
+- 自動更新: Tauri の updater。Releases には `kaito-masquerade-setup.exe`(NSIS、署名つき)と `latest.json` も載せ、アプリは起動時に `releases/latest/download/latest.json` を見る。版の数字はビルドごとに `0.1.<release.yml の実行番号>`。署名鍵はリポジトリの Secrets `TAURI_SIGNING_PRIVATE_KEY`(パスワードなし)、公開鍵は `client/src-tauri/tauri.conf.json`。鍵をなくすと、入れたアプリはもう自動更新できない(全員インストールし直し)
+- 通信の版: `shared/src/protocol.ts` の `PROTOCOL_VERSION`。違うアプリは部屋に入れない
+- PR で `client/src-tauri/` や Windows のビルド手順を変えたときは、CI が Windows で試しにビルドする
 - README の「最新版をダウンロード」は `releases/latest/download/kaito-masquerade-windows.zip` を指すので、zipの名前を変えるときは README も直す
 - 中継サーバーの公開先は `https://kaito-masquerade.wanco-online.workers.dev`。配布版はこのURLに自動でつなぐ(`client/src/net.ts`)。変えるときはリポジトリ変数 `SERVER_URL` か、その定数を書き換える。タイトル画面の「サーバー設定」からも変えられる
 - 手で動かすとき: Actions の「Deploy server」「Build Windows zip」、または `cd server && npx wrangler login && npx wrangler deploy`(無料プランで動くよう SQLite 版の Durable Object を使用)
