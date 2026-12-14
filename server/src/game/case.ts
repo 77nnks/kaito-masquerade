@@ -160,3 +160,22 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
   }
   return { kind, round, text: `うわさでは、${culprit.name}にはアリバイがあるらしい`, clears: [culprit.id] };
 }
+
+// 予告状: 怪盗が「これは盗まない」と匂わせる一文。全員に同じものを見せる(本当のこと)
+const NOTICE_HINTS = [
+  "石ころの涙など、わたしの好みではない",
+  "時を盗んだところで、夜は止まらない",
+  "額縁に収まった女王には興味がない",
+  "顔を隠す仮面は、わたしのひとつで足りている",
+];
+
+export function makeNotice(rng: Rng, c: CaseFile): Clue {
+  const others = c.treasures.filter((t) => t.id !== c.treasureId);
+  const t = pick(rng, others);
+  return {
+    kind: "notice",
+    round: 0,
+    text: `今宵、招待客にまぎれ、ひとつの宝をいただきに参上する。ただし、${NOTICE_HINTS[t.id]}。 ── 怪盗`,
+    clearsTreasure: [t.id],
+  };
+}

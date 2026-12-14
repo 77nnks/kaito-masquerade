@@ -774,13 +774,20 @@ function lobbyScreen(): HTMLElement {
   return root;
 }
 
+/** 予告状の「ただし、～」の部分(盗まない品のヒント)を目立たせる */
+function noticeHtml(): string {
+  const text = state.phase.kind === "intro" ? state.phase.notice : (state.clues.find((c) => c.kind === "notice")?.text ?? "");
+  if (!text) return "今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗";
+  return esc(text).replace(/(ただし、[^。]+。)/, `<span class="hint">$1</span>`);
+}
+
 function introScreen(): HTMLElement {
   const root = el(`<div class="intro">
-    <div class="notice"><div class="head">予 告 状</div><span>今宵、舞踏会の招待客にまぎれ、ひとつの宝をいただきに参上する。 ── 怪盗</span>
+    <div class="notice"><div class="head">予 告 状</div><span>${noticeHtml()}</span>
       <svg class="seal" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#8c1f3a"/><circle cx="24" cy="24" r="15" fill="none" stroke="#5a1426" stroke-width="2"/>
       <path d="M12 22 Q24 14 36 22 L34 28 Q29 25 24 28 Q19 25 14 28 Z" fill="#f6dc8c"/></svg></div>
     ${state.solo ? `<p class="case-lead">事件ファイル${state.solo.id}「${esc(state.solo.title)}」 ── ${esc(state.solo.intro)}</p>` : ""}
-    <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。</p>
+    <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。予告状の「ただし」にも、盗まれない品のヒントが隠れています(手帳に書き写しました)。</p>
     <div class="guest-gallery">${state.guests
       .map(
         (g) => `<figure class="guest">${guestSvg(g, 80)}<figcaption><b>${esc(g.name)}</b><br/><small>${esc(traitText(g))}</small></figcaption></figure>`,
@@ -934,7 +941,56 @@ function finaleScreen(): HTMLElement {
     ${soloVerdict(f)}
   </div>`);
   root.append(finaleActions());
+  if (!unmaskPlayed.has(f)) {
+    unmaskPlayed.add(f);
+    root.append(unmaskShow(culprit, treasure));
+  }
   return root;
+}
+
+const unmaskPlayed = new WeakSet<FinaleResult>();
+
+/** 正体を明かす演出: 影になった招待客をスポットライトが渡り歩き、怪盗で止まって仮面が外れる */
+function unmaskShow(culprit: Guest, treasure: Treasure): HTMLElement {
+  const guests = state.guests;
+  const ov = el(`<div class="unmask-show">
+    <p class="us-lead">怪盗の正体は……</p>
+    <div class="us-row">${guests.map((g) => `<div class="us-guest" data-id="${g.id}">${guestSvg(g, 96)}</div>`).join("")}</div>
+    <div class="us-final"><div class="us-art"><div class="us-fig">${guestSvg(culprit, 220)}</div>
+      <svg class="us-mask" style="top:${culprit.height === "tall" ? 9 : 25}%" viewBox="0 0 60 24"><path d="M2 8 Q14 0 26 7 Q30 9 34 7 Q46 0 58 8 Q56 20 42 19 Q34 18 30 13 Q26 18 18 19 Q4 20 2 8 Z" fill="${MASK_COLOR[culprit.mask]}" stroke="#140d1c" stroke-width="1.5"/>
+      <ellipse cx="17" cy="11" rx="5" ry="3" fill="#140d1c"/><ellipse cx="43" cy="11" rx="5" ry="3" fill="#140d1c"/></svg></div>
+      <p class="us-name">${esc(culprit.name)}</p>
+      <p class="us-stolen">${treasureSvg(treasure.id, 36)}盗まれたのは「${esc(treasure.name)}」</p></div>
+    <p class="us-skip small">クリックで飛ばす</p>
+  </div>`);
+  const timers: number[] = [];
+  const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+  const close = () => {
+    timers.forEach(clearTimeout);
+    ov.classList.add("out");
+    window.setTimeout(() => ov.remove(), 400);
+  };
+  ov.addEventListener("click", close);
+  // スポットライトの移動: だんだん遅くなって怪盗で止まる
+  const cells = [...ov.querySelectorAll<HTMLElement>(".us-guest")];
+  const target = guests.findIndex((g) => g.id === culprit.id);
+  const hops = 10 + ((target - 10 + cells.length * 4) % cells.length); // 最後が target になる歩数
+  let t = 700;
+  for (let i = 0; i <= hops; i++) {
+    const idx = i % cells.length;
+    at(t, () => {
+      cells.forEach((c, j) => c.classList.toggle("lit", j === idx));
+      sfx("tick");
+    });
+    t += 90 + i * i * 2.2;
+  }
+  at(t + 500, () => {
+    ov.classList.add("final");
+    sfx("reveal");
+  });
+  at(t + 1500, () => ov.classList.add("unmasked"));
+  at(t + 5200, close);
+  return ov;
 }
 
 void loadAssets().finally(render);

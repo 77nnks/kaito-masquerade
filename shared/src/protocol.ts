@@ -20,7 +20,7 @@ export interface Treasure {
   name: string;
 }
 
-export type ClueKind = "decisive" | "witness" | "rumor";
+export type ClueKind = "decisive" | "witness" | "rumor" | "notice";
 
 export interface Clue {
   kind: ClueKind;
@@ -270,7 +270,7 @@ export const LEVEL_SCHEDULE: Record<Difficulty, Level[]> = {
 
 export type Phase =
   | { kind: "lobby" }
-  | { kind: "intro"; endsAt: number }
+  | { kind: "intro"; endsAt: number; notice: string }
   | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number }
   | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number }
   | { kind: "accusation"; endsAt: number }
@@ -348,4 +348,5 @@ export const CLUE_LABEL: Record<ClueKind, string> = {
   decisive: "決定的証拠",
   witness: "目撃証言",
   rumor: "うわさ話",
+  notice: "予告状",
 };

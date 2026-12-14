@@ -13,7 +13,7 @@ import type {
   ServerMsg,
 } from "../../../shared/src/protocol";
 import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
-import { type CaseFile, type Knowledge, generateCase, makeClue, newKnowledge } from "./case";
+import { type CaseFile, type Knowledge, generateCase, makeClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
@@ -276,8 +276,14 @@ export class Game {
     }
     this.lastFinale = null;
     this.accusations.clear();
+    const notice = makeNotice(this.io.rng, this.caseFile);
+    for (const p of this.players.values()) {
+      p.clues = [notice];
+      notice.clearsTreasure?.forEach((id) => p.knowledge.eliminatedTreasures.add(id));
+    }
     const endsAt = this.io.now() + this.timings.introMs;
-    this.setPhase({ kind: "intro", endsAt }, this.timings.introMs, () => this.startRound(1));
+    this.setPhase({ kind: "intro", endsAt, notice: notice.text }, this.timings.introMs, () => this.startRound(1));
+    for (const p of this.players.values()) if (!p.cpu) this.send(p.id, { t: "clues", clues: p.clues });
   }
 
   private startRound(round: number) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
-import { generateCase, makeClue, newKnowledge } from "../src/game/case";
+import { generateCase, makeClue, makeNotice, newKnowledge } from "../src/game/case";
 import {
   _permutations,
   _seatHolds,
@@ -71,6 +71,17 @@ describe("事件の生成", () => {
       }
       // 手がかりで消える相手は、少なくともサーバーが「消えた」と数えた人を全部含む
       k.eliminatedGuests.forEach((id) => expect(all.has(id)).toBe(true));
+    }
+  });
+
+  it("予告状は盗品以外の品を1つだけ外す", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const n = makeNotice(rng, c);
+      expect(n.clearsTreasure).toHaveLength(1);
+      expect(n.clearsTreasure).not.toContain(c.treasureId);
+      expect(n.text).toContain("ただし、");
     }
   });
 
