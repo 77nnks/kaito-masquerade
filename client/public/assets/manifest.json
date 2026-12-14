@@ -173,9 +173,9 @@
     "icon-rose": "img/icon-rose.webp",
     "icon-jasmine": "img/icon-jasmine.webp",
     "icon-person": "img/icon-person.webp",
-    "guide-1": "img/guide-1.webp",
-    "guide-2": "img/guide-2.webp",
-    "guide-3": "img/guide-3.webp"
+    "guide-1": "img/guide-1-suspects.webp",
+    "guide-2": "img/guide-2-investigation.webp",
+    "guide-3": "img/guide-3-notebook.webp"
   },
   "sfx": {}
 }
