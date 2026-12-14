@@ -1,4 +1,5 @@
 # main に変更が入ったら、確認(CI)を通したうえで自動で公開する。
+# 前回公開できたところ(タグ last-release)からの差分で判断するので、途中の回が飛ばされても変更は漏れない。
 # - server/ か shared/ が変わった → 中継サーバーをデプロイ
 # - client/ か shared/ か docs/ が変わった → Windows版zipを作って Releases に載せる
 name: Release
@@ -6,6 +7,7 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: release
@@ -29,10 +31,9 @@ jobs:
         with:
           fetch-depth: 0
       - id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE="${{ github.sha }}~1"; fi
+          if git rev-parse -q --verify "refs/tags/last-release" >/dev/null; then BEFORE=last-release; else BEFORE="${{ github.sha }}~1"; fi
+          echo "比べる元: $BEFORE"
           FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
           echo "$FILES"
           echo "server=$(echo "$FILES" | grep -qE '^(server|shared)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -50,3 +51,14 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with:
       release: true
+
+  mark:
+    name: 公開済みの印を進める
+    needs: [ci, changes, deploy, windows]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.deploy.result != 'failure' && needs.windows.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git tag -f last-release "${{ github.sha }}"
+          git push -f origin refs/tags/last-release
