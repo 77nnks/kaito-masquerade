@@ -49,9 +49,14 @@ jobs:
             sleep 2
           done
           cat wrangler.log vite.log; exit 1
+      - name: 中継サーバーのヘルスチェック
+        shell: bash
+        run: |
+          curl -fsS --max-time 10 http://localhost:8787/health |
+            jq -e '.ok == true and .name == "kaito-masquerade" and (.version | type == "string" and length > 0)'
       - name: 通信だけの通し確認(smoke)
         run: node server/scripts/smoke.mjs http://localhost:8787
-      - name: ブラウザで遊ぶ確認(画面遷移・1人・2人)
+      - name: ブラウザで遊ぶ確認(画面遷移・設定・1人・2人・全種目の練習)
         env:
           SHOTDIR: e2e/out
         run: node e2e/run.mjs

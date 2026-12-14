@@ -46,8 +46,13 @@ jobs:
     secrets: inherit
 
   windows:
-    needs: [ci, changes]
-    if: needs.changes.outputs.client == 'true'
+    needs: [ci, changes, deploy]
+    # サーバーの変更がある場合は、新しい版の応答を確認してからクライアントを公開する。
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' && needs.changes.result == 'success' &&
+          needs.changes.outputs.client == 'true' &&
+          (needs.changes.outputs.server == 'true' && needs.deploy.result == 'success' ||
+           needs.changes.outputs.server == 'false' && needs.deploy.result == 'skipped') }}
     uses: ./.github/workflows/build-windows.yml
     with:
       release: true
@@ -55,7 +60,12 @@ jobs:
   mark:
     name: 公開済みの印を進める
     needs: [ci, changes, deploy, windows]
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.deploy.result != 'failure' && needs.windows.result != 'failure' }}
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' && needs.changes.result == 'success' &&
+          (needs.changes.outputs.server == 'true' && needs.deploy.result == 'success' ||
+           needs.changes.outputs.server == 'false' && needs.deploy.result == 'skipped') &&
+          (needs.changes.outputs.client == 'true' && needs.windows.result == 'success' ||
+           needs.changes.outputs.client == 'false' && needs.windows.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

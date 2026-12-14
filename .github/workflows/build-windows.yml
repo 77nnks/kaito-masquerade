@@ -60,3 +60,19 @@ jobs:
             --target "${{ github.sha }}" --latest \
             --title "Windows版 $(date -u +%Y-%m-%d) #${{ github.run_number }}" \
             --notes-file notes.md
+      - name: 公開したzipをダウンロードしてビルド結果と照合
+        if: ${{ inputs.release }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP=kaito-masquerade-windows.zip
+          for attempt in 1 2 3; do
+            if gh release download "build-${{ github.run_number }}" --pattern "$ZIP" --dir "published-$attempt"; then
+              git diff --no-index -- "$ZIP" "published-$attempt/$ZIP"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::公開したzipを取得できませんでした"
+          exit 1
