@@ -1053,12 +1053,6 @@ function bestText(kind: MinigameKind, level: Level): string {
   return v ? `<small>ベスト ${(Number(v) / 1000).toFixed(1)}秒</small>` : `<small>未挑戦</small>`;
 }
 
-/** 事件ファイルの挿絵(舞台になる部屋の背景を使う) */
-const CASE_ART: Record<number, string> = {
-  1: "bg-ballroom", 2: "bg-dining", 3: "bg-clocktower", 4: "bg-study", 5: "bg-vault",
-  6: "bg-hall", 7: "bg-library", 8: "bg-staircase", 9: "bg-garden", 10: "bg-monitor",
-};
-
 /** 事件ファイル: 左に一覧、右に選んだ事件の説明(1画面に収める) */
 function casesScreen(): HTMLElement {
   const progress = loadProgress();
@@ -1075,7 +1069,7 @@ function casesScreen(): HTMLElement {
     const def = CASE_FILES[i];
     const rec = progress[def.id];
     list.querySelectorAll(".case-row").forEach((x, j) => x.classList.toggle("on", j === i));
-    const art = imageUrl(CASE_ART[def.id] ?? "bg-ballroom");
+    const art = imageUrl(`case-${def.id}`) ?? imageUrl("bg-ballroom");
     detail.innerHTML = `<div class="case-art" ${art ? `style="background-image:url('${art}')"` : ""}><div class="case-no">FILE ${def.id}</div><div class="case-title">${esc(def.title)}</div></div>
       <div class="case-text">
         <p class="case-intro">${esc(def.intro)}</p>

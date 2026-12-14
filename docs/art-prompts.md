@@ -46,6 +46,7 @@
 | `bg-vault` | img/bg-vault.webp | 1920×1080 | 「金庫破り」 | |
 | `bg-garden` | img/bg-garden.webp | 1920×1080 | 「足跡をたどれ」 | |
 | `bg-staircase` | img/bg-staircase.webp | 1920×1080 | 告発 | |
+| `case-1`〜`case-10` | img/case-1.webp〜img/case-10.webp | 1500×500 | 事件ファイルの選択画面 | 番号は `shared/src/cases.ts` の id |
 | `treasure-0` | img/treasure-0.webp | 256×256 | 青い涙のサファイア | 透過 |
 | `treasure-1` | img/treasure-1.webp | 256×256 | 月影の懐中時計 | 透過 |
 | `treasure-2` | img/treasure-2.webp | 256×256 | 女王の肖像画 | 透過 |
@@ -102,6 +103,23 @@
 
 ### bg-clocktower(時計塔)
 共通スタイル + Inside a mansion clock tower, a huge round clock face seen from behind with moonlight shining through it, large brass gears and a hanging pendulum, wooden beams and a narrow spiral stair. No people, no numbers.
+
+### 事件ファイルの挿絵
+
+共通スタイルで横長の絵を作り、事件ごとに WebP で保存します。画面の大きさによって上下か左右が少し切れるので、主役は中央寄りに置きます。左下にはゲーム側で事件番号と題名を重ねるため、暗めにして文字を描き込みません。
+
+| 事件 | 絵の主役 |
+|---|---|
+| 1 はじめての舞踏会 | 踊る人々とシャンデリアの光に迎えられ、扉を開ける見習い探偵 |
+| 2 雨の夜の晩餐会 | 稲妻が照らす空席と、晩餐の卓に倒れたグラス |
+| 3 時計塔の鐘 | 金色に光る文字盤の前で揺れる大鐘と歯車 |
+| 4 消えた招待状 | 同じ封蝋の招待状が二通、片方に伸びる黒い手袋 |
+| 5 怪盗最後の夜 | 赤い幕と薔薇の花びらの中で一礼する怪盗 |
+| 6 絵画の間の沈黙 | 月光が差す画廊でこちらを見つめる仮面の婦人の肖像画 |
+| 7 三人の名探偵 | 書斎の机で招待状を見比べる警部補、記者、画商 |
+| 8 零時の鐘まで | 零時寸前の懐中時計と、霧の中の橋を逃げる怪盗 |
+| 9 名探偵たちの夜会 | ガラス張りの温室で証拠品を囲む名探偵たち |
+| 10 千の仮面の怪盗 | 色とりどりの仮面が渦巻く中、次の仮面を掲げる怪盗 |
 
 ### treasure-0 〜 3(盗まれそうな品)
 共通スタイル + Single object icon, centered, transparent background, gold rim light:
