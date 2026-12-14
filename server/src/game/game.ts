@@ -53,8 +53,29 @@ export const ALL_MINIGAMES: MinigameKind[] = [
   "seating",
   "clock",
   "password",
+  "spotdiff",
+  "missing",
+  "gems",
+  "jigsaw",
 ];
-export const ROUNDS_PER_GAME = 4; // 10本の中から毎回ちがう4本を選ぶ
+export const ROUNDS_PER_GAME = 4; // 14本の中から毎回ちがう4本を選ぶ
+/** 文章を読んで解くミニゲーム。1ゲームに1本までにする */
+export const TEXT_MINIGAMES: MinigameKind[] = ["testimony", "seating", "clock", "cipher"];
+
+/** 4本を選ぶ。文章を読むものは1本まで */
+export function pickRounds(rng: Rng, all: MinigameKind[] = ALL_MINIGAMES): MinigameKind[] {
+  const out: MinigameKind[] = [];
+  let text = 0;
+  for (const g of shuffle(rng, all)) {
+    if (out.length >= ROUNDS_PER_GAME) break;
+    if (TEXT_MINIGAMES.includes(g)) {
+      if (text >= 1) continue;
+      text++;
+    }
+    out.push(g);
+  }
+  return out;
+}
 const RANK_POINTS = [3, 2, 1, 0]; // ミニゲームの順位点(仮)
 const SCORE_CULPRIT = 10;
 const SCORE_TREASURE = 5;
@@ -247,7 +268,7 @@ export class Game {
 
   private startGame() {
     this.caseFile = generateCase(this.io.rng);
-    this.rounds = shuffle(this.io.rng, ALL_MINIGAMES).slice(0, ROUNDS_PER_GAME);
+    this.rounds = pickRounds(this.io.rng);
     for (const p of this.players.values()) {
       p.score = 0;
       p.clues = [];

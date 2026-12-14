@@ -18,6 +18,7 @@ server/                  Cloudflare Worker と Durable Object
   src/game/case.ts       招待客・犯人・盗品の生成と手がかり作成
   src/game/minigames.ts  ミニゲームの問題生成(最初の6種類)と段階(★1～3)ごとの調整
   src/game/minigames2.ts 追加の4種類(配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉)
+  src/game/minigames3.ts 絵で解く4種類(展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画)
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
 client/                  Tauri アプリ
@@ -25,6 +26,9 @@ client/                  Tauri アプリ
   src/local.ts           1人モード(サーバーを使わず server/src/game を手元で動かす)
   src/minigames.ts       証言の食い違い / 指紋照合 / 暗号解読 / 防犯カメラの記憶 / 金庫破り / 足跡をたどれ
   src/minigames2.ts      配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉
+  src/minigames3.ts      展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画
+  src/items.ts           絵で解くミニゲームの品・宝石・肖像画の絵(パラメータから描く)
+  src/music.ts           BGM(合成。manifest.json の bgm-* で差し替え可)
   src/guests.ts          招待客12人の影絵(推理の特徴は必ず見える位置に描く)
   src/rooms.ts           館の部屋の背景(ミニゲームごとに切り替え)
   src/art.ts             タイトル画・指紋・盗品の絵

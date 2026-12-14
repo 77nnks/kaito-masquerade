@@ -100,6 +100,10 @@ const MINIGAME_ROOM: Record<MinigameKind, Room> = {
   seating: "dining",
   clock: "clocktower",
   password: "vault",
+  spotdiff: "hall",
+  missing: "study",
+  gems: "vault",
+  jigsaw: "library",
 };
 
 function roomFor(): Room {
@@ -310,6 +314,10 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
   seating: "証言どおりに招待客を席へ並べよ",
   clock: "証言をつないで時刻を割り出し、針を合わせよ",
   password: "ヒントを頼りに、仮面の色の合言葉を見破れ",
+  spotdiff: "事件の前と後の絵を見比べ、違う場所を見つけよ",
+  missing: "飾り棚を覚え、消えた品を当てよ",
+  gems: "宝石の中に混じった偽物をひとつ見抜け",
+  jigsaw: "破られた肖像画の破片を、元の場所と向きに戻せ",
 };
 
 function countdown(area: HTMLElement, done: () => void) {

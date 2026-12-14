@@ -14,6 +14,8 @@ import {
   poweredTiles,
   rotateMask,
 } from "../src/game/minigames2";
+import { SYMMETRIC_KINDS, _sameItem, checkJigsaw, gemKey, generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "../src/game/minigames3";
+import { TEXT_MINIGAMES, pickRounds } from "../src/game/game";
 import { Game, type Timings } from "../src/game/game";
 import {
   _factsConsistent,
@@ -421,6 +423,88 @@ describe("新しいミニゲーム", () => {
         expect(feedback!(answer)).toEqual({ hit: puzzle.slots, blow: 0 });
         expect(wrongPenaltyMs).toBe(3000);
       }
+    }
+  });
+});
+
+describe("絵で解くミニゲーム", () => {
+  const LEVELS = [1, 2, 3] as const;
+
+  it("間違い探し: 前後で違う場所の数と答えが一致する", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer, check } = generateSpotDiff(seededRng(s), level);
+        const diff = puzzle.before.map((b, i) => (_sameItem(b, puzzle.after[i]) ? -1 : i)).filter((i) => i >= 0);
+        expect(diff).toHaveLength(puzzle.count);
+        expect(diff.join(",")).toBe(answer);
+        expect(puzzle.before).toHaveLength(puzzle.cols * puzzle.rows);
+        // 順番がばらばらでも正解
+        expect(check!([...diff].reverse().join(","))).toBe(true);
+        expect(check!(diff.slice(1).join(","))).toBe(false);
+        // 左右対称の品は「向きだけ変わる」ことがない(見た目で区別できないため)
+        for (const i of diff) {
+          const b = puzzle.before[i]!;
+          const a = puzzle.after[i];
+          if (a && SYMMETRIC_KINDS.includes(b.kind)) expect(_sameItem({ ...a, flip: b.flip }, b)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("消えた品: 選択肢のうち答えの品だけが後の棚にない", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer, check } = generateMissing(seededRng(s), level);
+        const key = (x: object) => JSON.stringify(x);
+        const afterKeys = new Set(puzzle.after.map(key));
+        const gone = puzzle.options.map((o, i) => (afterKeys.has(key(o)) ? -1 : i)).filter((i) => i >= 0);
+        expect(gone.join(",")).toBe(answer);
+        expect(gone).toHaveLength(puzzle.count);
+        expect(puzzle.after).toHaveLength(puzzle.before.length - puzzle.count);
+        expect(new Set(puzzle.before.map((b) => b.kind)).size).toBe(puzzle.before.length);
+        expect(check!(answer)).toBe(true);
+      }
+    }
+  });
+
+  it("宝石の鑑定: 回転を除くと、違う宝石はひとつだけ", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer } = generateGems(seededRng(s), level);
+        const keys = puzzle.gems.map(gemKey);
+        const odd = keys.map((k, i) => (keys.filter((x) => x === k).length === 1 ? i : -1)).filter((i) => i >= 0);
+        expect(odd).toEqual([answer]);
+        expect(puzzle.gems).toHaveLength({ 1: 9, 2: 12, 3: 16 }[level]);
+        if (level === 1) expect(puzzle.gems.every((g) => g.rot === 0)).toBe(true);
+      }
+    }
+  });
+
+  it("破れた肖像画: 答えで正解、置き場所や向きがずれると不正解", () => {
+    for (const level of LEVELS) {
+      for (let s = 0; s < 100; s++) {
+        const { puzzle, answer, check } = generateJigsaw(seededRng(s), level);
+        expect(puzzle.pieces).toHaveLength(puzzle.cols * puzzle.rows);
+        expect(check!(answer)).toBe(true);
+        const parts = String(answer).split(",");
+        const swapped = [parts[1], parts[0], ...parts.slice(2)].join(",");
+        expect(checkJigsaw(puzzle, swapped)).toBe(false);
+        // 余計に4回まわしても同じ向き
+        const plus4 = parts.map((x) => { const [a, b] = x.split(".").map(Number); return `${a}.${b + 4}`; }).join(",");
+        expect(checkJigsaw(puzzle, plus4)).toBe(true);
+        if (level === 3) {
+          const unturned = parts.map((x) => `${x.split(".")[0]}.0`).join(",");
+          if (puzzle.pieces.some((p) => p.rot !== 0)) expect(checkJigsaw(puzzle, unturned)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("4本の選び方: 毎回ちがう4本で、文章を読むものは1本まで", () => {
+    for (let s = 0; s < 300; s++) {
+      const r = pickRounds(seededRng(s));
+      expect(new Set(r).size).toBe(4);
+      expect(r.filter((g) => TEXT_MINIGAMES.includes(g)).length).toBeLessThanOrEqual(1);
     }
   });
 });

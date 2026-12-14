@@ -15,6 +15,7 @@ import {
   type TestimonyPuzzle,
 } from "../../../shared/src/protocol";
 import { generateClock, generatePassword, generateSeating, generateWiring } from "./minigames2";
+import { generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "./minigames3";
 import { type Rng, pick, randInt, shuffle } from "./rng";
 
 export interface Generated<P> {
@@ -454,6 +455,14 @@ export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], le
       return generateClock(rng, level);
     case "password":
       return generatePassword(rng, level);
+    case "spotdiff":
+      return generateSpotDiff(rng, level);
+    case "missing":
+      return generateMissing(rng, level);
+    case "gems":
+      return generateGems(rng, level);
+    case "jigsaw":
+      return generateJigsaw(rng, level);
   }
 }
 

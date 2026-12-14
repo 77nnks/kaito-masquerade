@@ -66,6 +66,24 @@ function solve(puzzle, tried, history = []) {
   if (puzzle.kind === "seating") return permutation(puzzle.people.length, tried).join(","); // 総当たり
   if (puzzle.kind === "clock") return tried * 5; // 総当たり
   if (puzzle.kind === "password") return solvePassword(puzzle, history);
+  if (puzzle.kind === "spotdiff") {
+    return puzzle.before.map((b, i) => (JSON.stringify(b) !== JSON.stringify(puzzle.after[i]) ? i : -1)).filter((i) => i >= 0).join(",");
+  }
+  if (puzzle.kind === "missing") {
+    const left = new Set(puzzle.after.map((a) => a.kind));
+    return puzzle.options.map((o, i) => (left.has(o.kind) ? -1 : i)).filter((i) => i >= 0).join(",");
+  }
+  if (puzzle.kind === "gems") {
+    const keys = puzzle.gems.map(({ rot, ...g }) => JSON.stringify(g));
+    return keys.findIndex((k) => keys.filter((x) => x === k).length === 1);
+  }
+  if (puzzle.kind === "jigsaw") {
+    return puzzle.pieces
+      .map((pc, i) => [pc, i])
+      .sort((a, b) => a[0].src - b[0].src)
+      .map(([pc, i]) => `${i}.${(4 - pc.rot) % 4}`)
+      .join(",");
+  }
   if (puzzle.kind === "cipher") {
     const map = new Map(puzzle.table.map((r) => [r.symbol, r.letter]));
     return puzzle.encoded.map((s) => map.get(s)).join("");

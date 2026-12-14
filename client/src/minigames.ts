@@ -14,6 +14,7 @@ import {
 import { fingerprintSvg, guestSvg } from "./art";
 import { el, esc } from "./dom";
 import { clock, password, seating, wiring } from "./minigames2";
+import { gems, jigsaw, missing, spotdiff } from "./minigames3";
 
 export interface MinigameView {
   onResult(correct: boolean, penaltyMs: number, feedback?: { hit: number; blow: number }): void;
@@ -45,6 +46,14 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
       return clock(root, puzzle, send);
     case "password":
       return password(root, puzzle, send);
+    case "spotdiff":
+      return spotdiff(root, puzzle, send);
+    case "missing":
+      return missing(root, puzzle, send);
+    case "gems":
+      return gems(root, puzzle, send);
+    case "jigsaw":
+      return jigsaw(root, puzzle, send);
   }
 }
 

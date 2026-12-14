@@ -38,7 +38,11 @@ export type MinigameKind =
   | "wiring"
   | "seating"
   | "clock"
-  | "password";
+  | "password"
+  | "spotdiff"
+  | "missing"
+  | "gems"
+  | "jigsaw";
 
 // --- ミニゲームの問題(正解は含まない) ---
 
@@ -119,6 +123,93 @@ export interface PasswordPuzzle {
   colors: number; // 使う色の数(PASSWORD_COLORS の先頭から)
 }
 
+// --- 絵で解くミニゲーム ---
+
+export type ItemKind =
+  | "vase"
+  | "candle"
+  | "clock"
+  | "bust"
+  | "painting"
+  | "books"
+  | "goblet"
+  | "mask"
+  | "perfume"
+  | "globe"
+  | "teapot"
+  | "musicbox";
+
+/** 展示品ひとつ。color は ITEM_COLORS の番号、detail は飾りの違い(0～2) */
+export interface SceneItem {
+  kind: ItemKind;
+  color: number;
+  flip: boolean;
+  detail: number;
+}
+
+export const ITEM_COLORS = ["#d6304a", "#3a7bd5", "#e0b23c", "#3fae6a", "#9b59d0", "#efe4c9"];
+export const ITEM_LABEL: Record<ItemKind, string> = {
+  vase: "花瓶",
+  candle: "燭台",
+  clock: "置き時計",
+  bust: "胸像",
+  painting: "小さな絵",
+  books: "本",
+  goblet: "杯",
+  mask: "仮面",
+  perfume: "香水瓶",
+  globe: "地球儀",
+  teapot: "ティーポット",
+  musicbox: "オルゴール",
+};
+
+// 間違い探し: 事件の前(before)と後(after)の展示室。違う場所をすべて選ぶ。答えは場所の番号を小さい順に "," でつなぐ
+export interface SpotDiffPuzzle {
+  kind: "spotdiff";
+  cols: number;
+  rows: number;
+  before: (SceneItem | null)[];
+  after: (SceneItem | null)[];
+  count: number;
+}
+
+// 消えた品: 棚を viewMs だけ見せ、並べ替えた棚から消えた品を options の中から選ぶ。答えは options の番号を小さい順に "," で
+export interface MissingPuzzle {
+  kind: "missing";
+  before: SceneItem[];
+  after: SceneItem[];
+  viewMs: number;
+  options: SceneItem[];
+  count: number;
+}
+
+/** 宝石。facets は面の数、spark はきらめきの位置、rot は回転(度) */
+export interface GemParams {
+  shape: number;
+  color: number;
+  facets: number;
+  spark: number;
+  inclusion: number;
+  rot: number;
+}
+
+// 宝石の鑑定: ひとつだけ混じった偽物を選ぶ(回転だけの違いは偽物ではない)。答えは番号
+export interface GemsPuzzle {
+  kind: "gems";
+  gems: GemParams[];
+}
+
+// 破れた肖像画: 破片を元の位置と向きに戻す。pieces[i] は手元の i 番目の破片(元の番号 src と、回っている角度 rot×90度)。
+// 破片を描くのに src が要るので答えの手がかりを含む(金庫破りと同じく身内用なので許容)。
+// 答えは位置 k ごとに「置いた破片の番号.右に回した回数」を k の順に "," でつなぐ(例 "2.1,0.0,1.3")
+export interface JigsawPuzzle {
+  kind: "jigsaw";
+  cols: number;
+  rows: number;
+  portrait: { persona: number; mask: number; bg: number; seed: number };
+  pieces: { src: number; rot: number }[];
+}
+
 export const PASSWORD_COLORS = ["#d6304a", "#3a7bd5", "#e0b23c", "#3fae6a", "#f2efe6", "#9b59d0", "#e07b39"];
 export const PASSWORD_COLOR_LABEL = ["赤", "青", "金", "緑", "白", "紫", "橙"];
 
@@ -145,7 +236,11 @@ export type Puzzle =
   | WiringPuzzle
   | SeatingPuzzle
   | ClockPuzzle
-  | PasswordPuzzle;
+  | PasswordPuzzle
+  | SpotDiffPuzzle
+  | MissingPuzzle
+  | GemsPuzzle
+  | JigsawPuzzle;
 
 // --- ロビー・進行 ---
 
@@ -232,6 +327,10 @@ export const MINIGAME_LABEL: Record<MinigameKind, string> = {
   seating: "席次表の推理",
   clock: "時計塔の針",
   password: "怪盗の合言葉",
+  spotdiff: "展示室の間違い探し",
+  missing: "消えた品",
+  gems: "宝石の鑑定",
+  jigsaw: "破れた肖像画",
 };
 
 export const SHOE_LABEL: Record<ShoeKind, string> = {
