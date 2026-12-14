@@ -20,7 +20,7 @@ import {
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
-import { MASK_COLOR, guestSvg, titleArtSvg, treasureSvg } from "./art";
+import { MASK_COLOR, guestSvg, titleArtSvg, treasureSvg, withFaces } from "./art";
 import { type Room, roomBg } from "./rooms";
 import { loadAssets } from "./assets";
 import { type Track, isBgmOn, playTrack, setBgm } from "./music";
@@ -53,6 +53,7 @@ interface State {
   clues: Clue[];
   finale: FinaleResult | null;
   crossed: Set<number>; // メモ帳で消した招待客
+  crossedTreasures: Set<number>; // メモ帳で消した品
   error: string | null;
 }
 
@@ -76,6 +77,7 @@ const state: State = {
   clues: [],
   finale: null,
   crossed: new Set(),
+  crossedTreasures: new Set(),
   error: null,
 };
 
@@ -153,6 +155,7 @@ function onServer(msg: ServerMsg) {
         // 新しいゲームの開始
         state.clues = [];
         state.crossed = new Set();
+        state.crossedTreasures = new Set();
         state.finale = null;
         state.roundResult = null;
       }
@@ -472,19 +475,50 @@ function renderNotebook() {
     return;
   }
   nb.innerHTML = `<h3>探偵手帳</h3>
-    <p class="muted small">招待客をクリックすると候補から消せます(自分用のメモ)</p>
+    <p class="muted small">招待客や品をクリックすると候補から消せます。手がかりの「消す」ボタンでまとめて消すこともできます(自分用のメモ)</p>
     <div class="nb-guests"></div>
     <h4>手がかり</h4>
-    <ol class="nb-clues">${
-      state.clues.length === 0
-        ? `<li class="muted">まだありません</li>`
-        : state.clues.map((c) => `<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${esc(c.text)}</li>`).join("")
-    }</ol>
+    <ol class="nb-clues"></ol>
     <h4>盗まれそうな品</h4>
-    <ul class="nb-treasures">${state.treasures.map((t) => `<li>${treasureSvg(t.id, 22)}<span>${esc(t.name)}</span></li>`).join("")}</ul>`;
+    <ul class="nb-treasures"></ul>`;
+  const list = nb.querySelector(".nb-clues")!;
+  if (state.clues.length === 0) list.append(el(`<li class="muted">まだありません</li>`));
+  for (const c of state.clues) {
+    const li = el(`<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${withFaces(c.text, state.guests, 18)}</li>`);
+    const gs = c.clears ?? [];
+    const ts = c.clearsTreasure ?? [];
+    if (gs.length + ts.length > 0) {
+      const done = gs.every((id) => state.crossed.has(id)) && ts.every((id) => state.crossedTreasures.has(id));
+      const btn = el(`<button class="apply ${done ? "done" : ""}">${done ? "手帳に反映ずみ" : c.kind === "rumor" ? "うわさを信じて消す" : "この手がかりで消す"}</button>`);
+      btn.addEventListener("click", () => {
+        gs.forEach((id) => state.crossed.add(id));
+        ts.forEach((id) => state.crossedTreasures.add(id));
+        renderNotebook();
+      });
+      li.append(btn);
+      // 指を乗せると、消える相手が光る
+      const mark = (on: boolean) => {
+        gs.forEach((id) => nb.querySelector(`.nb-guest[data-id="${id}"]`)?.classList.toggle("hint", on));
+        ts.forEach((id) => nb.querySelector(`.nb-treasure[data-id="${id}"]`)?.classList.toggle("hint", on));
+      };
+      li.addEventListener("mouseenter", () => mark(true));
+      li.addEventListener("mouseleave", () => mark(false));
+    }
+    list.append(li);
+  }
+  const tl = nb.querySelector(".nb-treasures")!;
+  for (const t of state.treasures) {
+    const b = el(`<li><button class="nb-treasure ${state.crossedTreasures.has(t.id) ? "crossed" : ""}" data-id="${t.id}">${treasureSvg(t.id, 22)}<span>${esc(t.name)}</span></button></li>`);
+    b.querySelector("button")!.addEventListener("click", (e) => {
+      if (state.crossedTreasures.has(t.id)) state.crossedTreasures.delete(t.id);
+      else state.crossedTreasures.add(t.id);
+      (e.currentTarget as HTMLElement).classList.toggle("crossed");
+    });
+    tl.append(b);
+  }
   const grid = nb.querySelector(".nb-guests")!;
   for (const g of state.guests) {
-    const b = el(`<button class="nb-guest ${state.crossed.has(g.id) ? "crossed" : ""}" title="${esc(traitText(g))}">
+    const b = el(`<button class="nb-guest ${state.crossed.has(g.id) ? "crossed" : ""}" data-id="${g.id}" title="${esc(traitText(g))}">
       ${guestSvg(g, 34)}<span><b class="nb-name">${esc(g.name)}</b>${shortTraits(g)}</span></button>`);
     b.addEventListener("click", () => {
       if (state.crossed.has(g.id)) state.crossed.delete(g.id);
@@ -619,9 +653,9 @@ function casesScreen(): HTMLElement {
   const progress = loadProgress();
   const root = el(`<div class="cases-screen">
     ${ornateTitle("CASE FILES", "事件ファイル")}
-    <p class="muted">CPUのライバル探偵2人と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p>
+    <div class="cases-head"><button class="back">← タイトルへ戻る</button>
+    <p class="muted">CPUのライバル探偵2人と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p></div>
     <div class="case-list"></div>
-    <button class="back">タイトルへ戻る</button>
   </div>`);
   const list = root.querySelector(".case-list")!;
   CASE_FILES.forEach((def, i) => {
@@ -707,8 +741,8 @@ function readyBarEl(): HTMLElement {
   const mine = state.myId ? state.readyIds.includes(state.myId) : false;
   const waiting = state.players.filter((p) => p.connected && !state.readyIds.includes(p.id)).map((p) => p.name);
   const root = el(`<div class="ready-bar">
-    <button class="ready-btn ${mine ? "" : "primary"}" ${mine ? "disabled" : ""}>${mine ? "準備OK" : "準備OK(全員そろうと次へ)"}</button>
-    <span class="muted small">${waiting.length ? `待っています: ${waiting.map(esc).join("、")}` : "全員そろいました"}</span></div>`);
+    <button class="ready-btn ${mine ? "" : "primary"}" ${mine ? "disabled" : ""}>${state.solo ? "次へ" : mine ? "準備OK" : "準備OK(全員そろうと次へ)"}</button>
+    ${state.solo ? "" : `<span class="muted small">${waiting.length ? `待っています: ${waiting.map(esc).join("、")}` : "全員そろいました"}</span>`}</div>`);
   root.querySelector(".ready-btn")!.addEventListener("click", () => state.conn?.send({ t: "ready" }));
   return root;
 }
@@ -771,9 +805,9 @@ function roundResultScreen(): HTMLElement {
   const root = el(`<div class="round-result">
     ${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}
     <table class="ranking"><thead><tr><th>順位</th><th>探偵</th><th>タイム</th><th>点</th><th>手がかり</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${esc(r.clue.text)}</p>
+    <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${withFaces(r.clue.text, state.guests, 26)}</p>
     ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります</p>` : ""}</div>
-    <p class="muted small">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>
+    <p class="muted small">${state.solo ? "" : "手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。"}右の探偵手帳の「この手がかりで消す」で、候補をまとめて消せます。</p>
   </div>`);
   root.append(readyBarEl());
   return root;
@@ -811,7 +845,7 @@ function accusationScreen(): HTMLElement {
   }
   const tWrap = root.querySelector(".accuse-treasures")!;
   for (const t of state.treasures) {
-    const b = el(`<button class="accuse-treasure">${treasureSvg(t.id, 30)}<span>${esc(t.name)}</span></button>`);
+    const b = el(`<button class="accuse-treasure ${state.crossedTreasures.has(t.id) ? "crossed" : ""}">${treasureSvg(t.id, 30)}<span>${esc(t.name)}</span></button>`);
     b.addEventListener("click", () => {
       tWrap.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
       b.classList.add("selected");

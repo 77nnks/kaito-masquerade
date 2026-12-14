@@ -198,7 +198,7 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .layout { display: grid; grid-template-columns: 1fr 300px; gap: 18px; padding: 18px 22px; }
 .stage { min-width: 0; position: relative; }
 .notebook {
-  align-self: start; position: sticky; top: 12px; padding: 14px;
+  align-self: start; position: sticky; top: 12px; padding: 14px; max-height: calc(100vh - 92px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6b4a2a transparent;
   background: linear-gradient(180deg, #2a1a22, #1c1219); border: 1px solid #6b4a2a;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 4px rgba(0, 0, 0, 0.25), inset 0 0 0 5px rgba(217, 180, 90, 0.25);
 }
@@ -212,7 +212,15 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .nb-clues { padding-left: 18px; font-size: 0.9em; }
 .nb-clues li { margin-bottom: 6px; }
 .nb-treasures { list-style: none; padding-left: 0; font-size: 0.9em; }
-.nb-treasures li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.nb-treasures li { margin: 3px 0; }
+.nb-treasure { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 6px; background: transparent; border: 1px solid transparent; color: inherit; text-align: left; font-size: 1em; }
+.nb-treasure:hover { border-color: rgba(217,180,90,0.4); }
+.nb-treasure.crossed, .accuse-treasure.crossed { opacity: 0.35; }
+.nb-treasure.crossed span, .accuse-treasure.crossed span { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+.nb-guest.hint, .nb-treasure.hint { outline: 2px solid #f6dc8c; outline-offset: 1px; box-shadow: 0 0 10px rgba(246,220,140,0.6); }
+.nb-clues .apply { display: block; margin-top: 3px; padding: 2px 8px; font-size: 0.85em; }
+.nb-clues .apply.done { opacity: 0.5; }
+.nb-clues .who .guest-face { vertical-align: middle; }
 .tag { display: inline-block; font-size: 0.75em; padding: 0 6px; margin-right: 6px; background: #3a2b48; border: 1px solid rgba(255, 255, 255, 0.1); }
 .clue-decisive .tag { background: var(--gold); color: #24160c; }
 .clue-witness .tag { background: #2f5f99; }
@@ -326,7 +334,10 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .final-scores { font-size: 1.1em; }
 
 /* 1人モード */
-.cases-screen { max-width: 780px; margin: 0 auto; padding: 6vh 0; }
+.cases-screen { max-width: 780px; margin: 0 auto; padding: 3vh 0 4vh; }
+.cases-head { display: flex; align-items: center; gap: 16px; }
+.cases-head .back { flex: none; }
+.cases-head p { margin: 0; }
 .case-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
 .case-card { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; clip-path: none; background: linear-gradient(180deg, #e9dcbc, #d6c193); color: var(--paper-ink); border: 1px solid #8a6a26; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
 .case-card:hover:not(:disabled) { background: linear-gradient(180deg, #f3e9cf, #e0cda2); filter: none; transform: translateY(-2px); }

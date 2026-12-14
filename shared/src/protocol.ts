@@ -26,6 +26,10 @@ export interface Clue {
   kind: ClueKind;
   text: string;
   round: number;
+  /** この手がかりが「怪盗ではない」と言っている招待客(文章から読み取れる範囲。うわさは確かではない) */
+  clears?: number[];
+  /** この手がかりが「盗まれていない」と言っている品 */
+  clearsTreasure?: number[];
 }
 
 export type MinigameKind =

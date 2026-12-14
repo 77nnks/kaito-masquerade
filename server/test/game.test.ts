@@ -57,6 +57,23 @@ describe("事件の生成", () => {
     }
   });
 
+  it("手帳に反映する clears は犯人・盗品を含まず、文章で消える相手と一致する", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      const all = new Set<number>();
+      for (let r = 1; r <= 4; r++) {
+        const clue = makeClue(rng, c, k, r % 2 ? "decisive" : "witness", r);
+        expect(clue.clears ?? []).not.toContain(c.culpritId);
+        expect(clue.clearsTreasure ?? []).not.toContain(c.treasureId);
+        (clue.clears ?? []).forEach((id) => all.add(id));
+      }
+      // 手がかりで消える相手は、少なくともサーバーが「消えた」と数えた人を全部含む
+      k.eliminatedGuests.forEach((id) => expect(all.has(id)).toBe(true));
+    }
+  });
+
   it("決定的証拠は候補を1人以上減らす", () => {
     for (let s = 0; s < 100; s++) {
       const rng = seededRng(s);

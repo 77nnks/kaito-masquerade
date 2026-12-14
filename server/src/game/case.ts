@@ -113,7 +113,7 @@ function treasureClue(rng: Rng, c: CaseFile, k: Knowledge, round: number, kind: 
   if (remaining.length === 0) return null;
   const t = pick(rng, remaining);
   k.eliminatedTreasures.add(t.id);
-  return { kind, round, text: `盗まれたのは「${t.name}」ではない` };
+  return { kind, round, text: `盗まれたのは「${t.name}」ではない`, clearsTreasure: [t.id] };
 }
 
 export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, round: number): Clue {
@@ -129,15 +129,17 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
     const ideal = options.filter((o) => o.elim.length >= 2 && o.elim.length <= 3);
     const pool = ideal.length > 0 ? ideal : options.sort((a, b) => b.elim.length - a.elim.length).slice(0, 1);
     const lines: string[] = [];
+    let clears: number[] = [];
     if (pool.length > 0) {
       const chosen = pick(rng, pool);
       chosen.elim.forEach((g) => k.eliminatedGuests.add(g.id));
       lines.push(negativeTraitText(chosen.t));
+      clears = c.guests.filter((g) => hasTrait(g, chosen.t)).map((g) => g.id);
     }
     const tc = treasureClue(rng, c, k, round, kind);
     if (tc) lines.push(tc.text);
     if (lines.length === 0) lines.push("あなたの推理を裏づける新しい証拠は見つからなかった。もう答えは見えているはずだ");
-    return { kind, round, text: lines.join("。") };
+    return { kind, round, text: lines.join("。"), clears, clearsTreasure: tc?.clearsTreasure };
   }
 
   if (kind === "witness") {
@@ -145,7 +147,7 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
       const gs = shuffle(rng, remainingInnocents).slice(0, WITNESS_COUNT);
       gs.forEach((g) => k.eliminatedGuests.add(g.id));
       const who = gs.map((g) => g.name).join("と");
-      return { kind, round, text: `事件の時刻、${who}は${pick(rng, ALIBI_PLACES)}(${gs.length > 1 ? "どちらも" : ""}怪盗ではない)` };
+      return { kind, round, text: `事件の時刻、${who}は${pick(rng, ALIBI_PLACES)}(${gs.length > 1 ? "どちらも" : ""}怪盗ではない)`, clears: gs.map((g) => g.id) };
     }
     return treasureClue(rng, c, k, round, kind) ?? { kind, round, text: "目撃者たちの話は、これまでの推理と一致している" };
   }
@@ -154,7 +156,7 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
   if (rng() < 0.7 && remainingInnocents.length > 0) {
     const g = pick(rng, remainingInnocents);
     // うわさは確かではないので、消した扱いにはしない
-    return { kind, round, text: `うわさでは、${g.name}にはアリバイがあるらしい` };
+    return { kind, round, text: `うわさでは、${g.name}にはアリバイがあるらしい`, clears: [g.id] };
   }
-  return { kind, round, text: `うわさでは、${culprit.name}にはアリバイがあるらしい` };
+  return { kind, round, text: `うわさでは、${culprit.name}にはアリバイがあるらしい`, clears: [culprit.id] };
 }
