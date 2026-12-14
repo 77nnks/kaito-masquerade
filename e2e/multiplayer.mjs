@@ -1,5 +1,5 @@
 // 2人で部屋を作り、4ラウンド遊んで告発・結末まで進める。
-import { openBrowser, newPlayer, shooter, check, URL } from "./lib.mjs";
+import { openBrowser, newPlayer, shooter, check, URL, readyIntro, online } from "./lib.mjs";
 import { solve } from "./solvers.mjs";
 
 export async function run() {
@@ -10,19 +10,19 @@ export async function run() {
     const A = await newPlayer(browser, errs, "A");
     const B = await newPlayer(browser, errs, "B");
     await A.goto(URL); await B.goto(URL);
-    await A.fill(".name", "探偵A"); await A.click(".create");
+    await A.fill(".name", "探偵A"); await online(A); await A.click(".create");
     await A.waitForSelector(".big-code");
     const code = (await A.textContent(".big-code")).trim();
     check(/^[A-Z0-9]{4}$/.test(code), `部屋コードが4文字 (${code})`);
-    await B.fill(".name", "探偵B"); await B.fill(".code", code); await B.click(".join");
+    await B.fill(".name", "探偵B"); await online(B); await B.fill(".code", code); await B.click(".join");
     await B.waitForSelector(".lobby");
     await A.waitForTimeout(500);
     await shot(A, "01-lobby");
     await A.click(".start");
     await A.waitForSelector(".intro");
     await shot(A, "02-intro");
-    await A.click(".ready-btn");
-    await B.waitForSelector(".ready-btn"); await B.click(".ready-btn");
+    await readyIntro(A);
+    await B.waitForSelector(".intro"); await readyIntro(B);
     for (let r = 1; r <= 4; r++) {
       await A.waitForSelector(".mg-title", { timeout: 40000 });
       const title = (await A.textContent(".mg-title")).trim();

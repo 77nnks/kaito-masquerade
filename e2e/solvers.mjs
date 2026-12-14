@@ -33,7 +33,13 @@ async function solveNew(p, solved) {
       go(0);
       return res;
     });
-    for (let i = 0; i < rots.length; i++) for (let k = 0; k < rots[i]; k++) await p.click(`.wire-tile:nth-child(${i + 1})`);
+    // 全タイルを回し終える前でも、最後のランプが点くと自動送信されて結果画面に進む。
+    for (let i = 0; i < rots.length; i++) {
+      for (let k = 0; k < rots[i]; k++) {
+        await p.click(`.wire-tile:nth-child(${i + 1})`);
+        if (!(await p.$('.wire-tile[data-role="lamp"]:not(.lit)'))) return true;
+      }
+    }
     return true;
   }
   if (await p.$(".dining")) {

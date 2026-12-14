@@ -1,5 +1,5 @@
 // 1人モード: 事件ファイル1を最初から結末まで遊ぶ。
-import { openBrowser, newPlayer, shooter, check, URL } from "./lib.mjs";
+import { openBrowser, newPlayer, shooter, check, URL, readyIntro, pickCase } from "./lib.mjs";
 import { solve } from "./solvers.mjs";
 
 export async function run() {
@@ -11,10 +11,10 @@ export async function run() {
     await A.goto(URL);
     await A.click(".solo");
     await A.waitForSelector(".case-list");
-    await A.click(".case-card:nth-child(1)");
+    await shot(A, "00-cases");
+    await pickCase(A, 1);
     await A.waitForSelector(".intro");
-    await shot(A, "01-intro");
-    await A.click(".ready-btn");
+    await readyIntro(A, (pg, n) => shot(pg, `01-${n}`));
     for (let r = 1; r <= 4; r++) {
       await A.waitForSelector(".mg-area .mg-intro", { timeout: 40000 });
       const title = (await A.textContent(".mg-title")).trim();

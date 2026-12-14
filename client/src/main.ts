@@ -34,6 +34,7 @@ import { MASK_COLOR, guestFace, guestSvg, titleArtSvg, treasureSvg, withFaces } 
 import { type Room, roomBg } from "./rooms";
 import { imageUrl, loadAssets } from "./assets";
 import { howToCard, needsHowTo } from "./howto";
+import { pageEl, pager } from "./pager";
 import { decorateTraits, traitChips } from "./traits";
 import { type Track, followScene, playTrack } from "./music";
 import { initSettings, openSettings } from "./settings";
@@ -71,6 +72,8 @@ interface State {
   crossed: Set<number>; // メモ帳で消した招待客
   crossedTreasures: Set<number>; // メモ帳で消した品
   autoApplied: Set<string>; // 手帳に自動で反映した手がかり(同じものを二度反映しない)
+  nbTab: "suspects" | "clues"; // 手帳で開いている札
+  nbSeenClues: number; // 手帳の「手がかり」札で見た数(新しい手がかりの印を出す)
   drop: { round: number; before: number; after: number } | null; // 捜査結果で減った容疑者の数
   earlyAccused: EarlyAccused[];
   tipRound: number; // メモを渡したラウンド
@@ -104,6 +107,8 @@ const state: State = {
   crossed: new Set(),
   crossedTreasures: new Set(),
   autoApplied: new Set(),
+  nbTab: "suspects",
+  nbSeenClues: 0,
   drop: null,
   earlyAccused: [],
   tipRound: 0,
@@ -192,6 +197,8 @@ function onServer(msg: ServerMsg) {
         state.crossed = new Set();
         state.crossedTreasures = new Set();
         state.autoApplied = new Set();
+        state.nbTab = "suspects";
+        state.nbSeenClues = 0;
         state.drop = null;
         state.tipRound = 0;
         state.insider = null;
@@ -255,6 +262,9 @@ function onServer(msg: ServerMsg) {
       // 参加できなかった(部屋がない・始まっている など)。タイトルに戻して理由を出す
       state.error = msg.message;
       leaveRoom("title");
+      titleOnline = true; // 「みんなで遊ぶ」の画面に戻して、コードを入れ直せるように
+      screenKey = "";
+      render();
       return;
   }
   render();
@@ -582,15 +592,29 @@ function renderNotebook() {
     nb.innerHTML = `<h3>探偵手帳</h3><p class="muted small">ゲームが始まると、招待客と手がかりがここに並びます。</p>`;
     return;
   }
-  nb.innerHTML = `<h3>探偵手帳</h3>
+  // 「容疑者と品」と「手がかり」の2つの札に分けて、1画面に収める
+  const unseen = state.clues.length - state.nbSeenClues;
+  nb.innerHTML = `<div class="nb-head"><h3>探偵手帳</h3><button class="nb-help" title="手帳の使い方">?</button></div>
+    <p class="nb-help-text small" hidden>必ず正しい手がかりは自動で候補から消えます。うわさ話とメモは、信じるなら「消す」を押してください。招待客や品をクリックしても消したり戻したりできます。</p>
     ${state.insider ? `<p class="insider-note">内通者: 怪盗は${esc(state.guests.find((g) => g.id === state.insider!.culpritId)?.name ?? "")}</p>` : ""}
-    <p class="muted small">必ず正しい手がかりは自動で候補から消えます。うわさ話とメモは、信じるなら「消す」を押してください。招待客や品をクリックしても消したり戻したりできます</p>
-    <div class="nb-count"></div>
-    <div class="nb-guests"></div>
-    <h4>手がかり</h4>
-    <ol class="nb-clues"></ol>
-    <h4>盗まれそうな品</h4>
-    <ul class="nb-treasures"></ul>`;
+    <div class="nb-tabs"><button class="nb-tab ${state.nbTab === "suspects" ? "on" : ""}" data-tab="suspects">容疑者と品</button><button class="nb-tab ${state.nbTab === "clues" ? "on" : ""}" data-tab="clues">手がかり <b>${state.clues.length}</b>${unseen > 0 && state.nbTab !== "clues" ? `<i class="nb-new">新${unseen}</i>` : ""}</button></div>
+    <div class="nb-page nb-suspects" ${state.nbTab === "suspects" ? "" : "hidden"}>
+      <div class="nb-count"></div>
+      <div class="nb-guests"></div>
+      <ul class="nb-treasures"></ul>
+    </div>
+    <div class="nb-page" ${state.nbTab === "clues" ? "" : "hidden"}><ol class="nb-clues"></ol></div>`;
+  if (state.nbTab === "clues") state.nbSeenClues = state.clues.length;
+  nb.querySelector(".nb-help")!.addEventListener("click", () => {
+    const t = nb.querySelector<HTMLElement>(".nb-help-text")!;
+    t.hidden = !t.hidden;
+  });
+  nb.querySelectorAll<HTMLButtonElement>(".nb-tab").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.nbTab = b.dataset.tab as "suspects" | "clues";
+      renderNotebook();
+    }),
+  );
   const list = nb.querySelector(".nb-clues")!;
   if (state.clues.length === 0) list.append(el(`<li class="muted">まだありません</li>`));
   for (const c of state.clues) {
@@ -728,6 +752,9 @@ function faceOf(playerId: string, size: number, extra = ""): string {
 
 // ---------------- 各画面 ----------------
 
+/** タイトルで「みんなで遊ぶ」側を開いていたか(部屋に入れなかったとき、同じ画面に戻すため) */
+let titleOnline = false;
+
 function titleScreen(): HTMLElement {
   const savedName = localStorage.getItem("km.name") || randomDetectiveName();
   const root = el(`<div class="title-screen">
@@ -742,22 +769,40 @@ function titleScreen(): HTMLElement {
     <div class="avatar-pick-label">探偵の顔</div>
     <div class="avatar-pick">${Array.from({ length: AVATAR_COUNT }, (_, i) => `<button type="button" class="av-btn ${i === myAvatar() ? "selected" : ""}" data-av="${i}" title="${AVATAR_LABEL[i]}">${avatarHtml(i, 46)}</button>`).join("")}</div>
     <label>探偵の名前 <span class="name-row"><input class="name" maxlength="16" value="${esc(savedName)}" placeholder="名前を入力"/><button class="dice" type="button" title="ランダムな名前にする">🎲</button></span></label>
-    <div class="title-actions">
+    <div class="title-actions title-menu">
       ${lastRoom() ? `<button class="rejoin">続きに戻る(部屋 ${esc(lastRoom()!.code)})</button>` : ""}
       <button class="to-guide">はじめての方へ(1分で分かる遊び方)</button>
-      <button class="create primary big">舞踏会を開く(部屋を作る)</button>
-      <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">招待に応じる</button></div>
-      <div class="or">― または ―</div>
+      <button class="to-online primary big">みんなで遊ぶ(オンライン)</button>
       <button class="solo">1人で事件に挑む(事件ファイル)</button>
       <button class="practice">ミニゲームの練習</button>
       <button class="to-ach">実績と称号 <small>(${Object.keys(unlocked()).length}/${ACHIEVEMENTS.length})</small></button>
     </div>
+    <div class="title-actions title-online" hidden>
+      <p class="online-lead small">部屋を作って、表示される4文字のコードを友達に伝えます。友達はコードを入れて「招待に応じる」を押します。</p>
+      <button class="create primary big">舞踏会を開く(部屋を作る)</button>
+      <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">招待に応じる</button></div>
+      <details class="server"><summary>サーバー設定</summary>
+        <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
+      <button class="online-back">← もどる</button>
     </div>
-    <details class="server"><summary>サーバー設定</summary>
-      <input class="server-url" value="${esc(getServerUrl())}"/><button class="save-server">保存</button></details>
+    </div>
     </div>
   </div>`);
   const nameInput = root.querySelector<HTMLInputElement>(".name")!;
+  // タイトルは2段: はじめのメニューと、「みんなで遊ぶ」(部屋を作る・入る)
+  const menu = root.querySelector<HTMLElement>(".title-menu")!;
+  const online = root.querySelector<HTMLElement>(".title-online")!;
+  const showOnline = (on: boolean) => {
+    titleOnline = on;
+    menu.hidden = on;
+    online.hidden = !on;
+    online.classList.toggle("page-in", on);
+    menu.classList.toggle("page-in", !on);
+  };
+  root.querySelector(".to-online")!.addEventListener("click", () => showOnline(true));
+  root.querySelector(".online-back")!.addEventListener("click", () => showOnline(false));
+  // 部屋に入れなかったときは、そのまま「みんなで遊ぶ」の画面に戻す
+  if (titleOnline) showOnline(true);
   const codeInput = root.querySelector<HTMLInputElement>(".code")!;
   const dice = root.querySelector<HTMLButtonElement>(".dice")!;
   dice.addEventListener("click", (e) => {
@@ -808,6 +853,7 @@ function titleScreen(): HTMLElement {
       enter(await createRoom());
     } catch (err) {
       state.error = `${(err as Error).message}(サーバー: ${getServerUrl()})`;
+      titleOnline = true;
       screenKey = "";
       render();
     }
@@ -961,6 +1007,7 @@ function practiceScreen(): HTMLElement {
   );
   const play = (kind: MinigameKind) => {
     list.style.display = "none";
+    root.classList.add("playing"); // 遊んでいる間は見出しをしまって、ミニゲームを1画面に収める
     stage.innerHTML = "";
     const guests = generateCase(Math.random).guests;
     const gen = generatePuzzle(kind, Math.random, guests, level);
@@ -971,6 +1018,7 @@ function practiceScreen(): HTMLElement {
     stage.append(area, actions);
     actions.querySelector(".again")!.addEventListener("click", () => play(kind));
     actions.querySelector(".others")!.addEventListener("click", () => {
+      root.classList.remove("playing");
       stage.innerHTML = "";
       list.style.display = "";
       refreshBest();
@@ -1005,30 +1053,52 @@ function bestText(kind: MinigameKind, level: Level): string {
   return v ? `<small>ベスト ${(Number(v) / 1000).toFixed(1)}秒</small>` : `<small>未挑戦</small>`;
 }
 
+/** 事件ファイルの挿絵(舞台になる部屋の背景を使う) */
+const CASE_ART: Record<number, string> = {
+  1: "bg-ballroom", 2: "bg-dining", 3: "bg-clocktower", 4: "bg-study", 5: "bg-vault",
+  6: "bg-hall", 7: "bg-library", 8: "bg-staircase", 9: "bg-garden", 10: "bg-monitor",
+};
+
+/** 事件ファイル: 左に一覧、右に選んだ事件の説明(1画面に収める) */
 function casesScreen(): HTMLElement {
   const progress = loadProgress();
+  const isLocked = (i: number) => i > 0 && !progress[CASE_FILES[i - 1].id]?.solved;
   const root = el(`<div class="cases-screen">
     ${ornateTitle("CASE FILES", "事件ファイル")}
     <div class="cases-head"><button class="back">← タイトルへ戻る</button>
-    <p class="muted">CPUのライバル探偵2人と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p></div>
-    <div class="case-list"></div>
+    <p class="muted small">CPUのライバル探偵と、ミニゲームの順位と推理を競います。サーバーにはつながずに遊べます。</p></div>
+    <div class="cases-body"><div class="case-list"></div><div class="case-detail"></div></div>
   </div>`);
   const list = root.querySelector(".case-list")!;
+  const detail = root.querySelector<HTMLElement>(".case-detail")!;
+  const select = (i: number) => {
+    const def = CASE_FILES[i];
+    const rec = progress[def.id];
+    list.querySelectorAll(".case-row").forEach((x, j) => x.classList.toggle("on", j === i));
+    const art = imageUrl(CASE_ART[def.id] ?? "bg-ballroom");
+    detail.innerHTML = `<div class="case-art" ${art ? `style="background-image:url('${art}')"` : ""}><div class="case-no">FILE ${def.id}</div><div class="case-title">${esc(def.title)}</div></div>
+      <div class="case-text">
+        <p class="case-intro">${esc(def.intro)}</p>
+        ${def.ruleText ? `<p class="case-rule small">特別ルール: ${esc(def.ruleText)}</p>` : ""}
+        <p class="case-meta small">難しさ: ${DIFFICULTY_LABEL[def.difficulty]} / ライバル: ${def.rivals.map((r) => esc(r.name)).join("、")}</p>
+        ${rec ? `<p class="case-stars">${"★".repeat(rec.stars)}${"☆".repeat(3 - rec.stars)}${rec.solved ? " 解決済み" : ""}</p>` : ""}
+      </div>
+      <button class="case-go primary big">この事件に挑む</button>`;
+    detail.querySelector(".case-go")!.addEventListener("click", () => startSolo(def));
+  };
   CASE_FILES.forEach((def, i) => {
     const rec = progress[def.id];
-    // 前の事件を解決すると次が開く
-    const locked = i > 0 && !progress[CASE_FILES[i - 1].id]?.solved;
-    const b = el(`<button class="case-card ${rec?.solved ? "solved" : ""}" ${locked ? "disabled" : ""}>
-      <div class="case-no">FILE ${def.id}</div>
-      <div class="case-title">${esc(def.title)}</div>
-      <div class="case-intro small">${locked ? "前の事件を解決すると開きます" : esc(def.intro)}</div>
-      ${def.ruleText && !locked ? `<div class="case-rule small">特別ルール: ${esc(def.ruleText)}</div>` : ""}
-      <div class="case-meta small"><span class="case-diff">難しさ: ${DIFFICULTY_LABEL[def.difficulty]}</span> / ライバル: ${def.rivals.map((r) => esc(r.name)).join("、")}</div>
-      <div class="case-stars">${rec ? "★".repeat(rec.stars) + "☆".repeat(3 - rec.stars) : ""}${rec?.solved ? " 解決済み" : ""}</div>
+    const locked = isLocked(i);
+    const b = el(`<button class="case-row case-card ${rec?.solved ? "solved" : ""}" ${locked ? "disabled" : ""}>
+      <span class="case-no">FILE ${def.id}</span><span class="case-title">${locked ? "？？？" : esc(def.title)}</span>
+      <span class="case-mark">${locked ? "🔒" : rec ? "★".repeat(rec.stars) + "☆".repeat(3 - rec.stars) : "NEW"}</span>
     </button>`);
-    b.addEventListener("click", () => startSolo(def));
+    b.addEventListener("click", () => select(i));
     list.append(b);
   });
+  // 最初は、まだ解いていない一番新しい事件を選んでおく
+  const firstOpen = CASE_FILES.findIndex((d, i) => !isLocked(i) && !progress[d.id]?.solved);
+  select(firstOpen >= 0 ? firstOpen : 0);
   root.querySelector(".back")!.addEventListener("click", () => {
     state.view = "title";
     render();
@@ -1084,14 +1154,7 @@ function tutorialGuide(stage: HTMLElement) {
   if (!state.solo?.rules?.tutorial) return;
   const p = state.phase;
   let lines: string[] = [];
-  if (p.kind === "intro")
-    lines = [
-      "怪盗は、下に並んだ招待客8人の中のひとりです。",
-      "捜査は4回。毎回ちがうミニゲームをライバルと同時に解き、速いほど良い手がかりがもらえます。",
-      "手がかりで「怪盗ではない」と分かった人は、右の探偵手帳で暗くなります。",
-      "最後に、残った人の中から怪盗と盗まれた品を告発します。",
-    ];
-  else if (p.kind === "roundResult" && p.round === 1)
+  if (p.kind === "roundResult" && p.round === 1)
     lines = [
       "1位は「決定的証拠」、2位は「目撃証言」。どちらも必ず正しい手がかりです。",
       "怪盗ではないと分かった人は、右の手帳で自動的に暗くなりました。明るいままの人が残りの候補です。",
@@ -1100,7 +1163,10 @@ function tutorialGuide(stage: HTMLElement) {
     lines = ["「幕間の出来事」は全員が見られる手がかりです。", "自信があれば「作戦」から早期告発もできます。早く当てるほどボーナス点が付きます。"];
   else if (p.kind === "accusation") lines = ["手帳で暗くなっていない人が、残りの候補です。", "怪盗だと思う人と、盗まれた品をひとつずつ選んで告発しましょう。"];
   if (lines.length === 0) return;
-  stage.prepend(el(`<div class="guide"><span class="guide-tag">案内</span><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`));
+  // 画面の下に浮かべて出す(画面の中身を押し下げない)。「わかった」で閉じる
+  const box = el(`<div class="guide guide-float"><span class="guide-tag">案内</span><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><button class="guide-close">わかった</button></div>`);
+  box.querySelector(".guide-close")!.addEventListener("click", () => box.remove());
+  stage.append(box);
 }
 
 function updateStage() {
@@ -1112,14 +1178,26 @@ function updateStage() {
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
   if (waiting) waiting.textContent = accuseWaitingText();
   const rematch = app.querySelector<HTMLElement>(".finale-actions");
-  if (rematch) rematch.replaceWith(finaleActions());
+  if (rematch) {
+    const n = finaleActions();
+    n.className = rematch.className;
+    rematch.replaceWith(n);
+  }
+}
+
+/** 1人モードの「次へ」ボタンの文言(どこへ進むかを書く) */
+function soloNextLabel(): string {
+  const p = state.phase;
+  if (p.kind === "intro") return "捜査を始める";
+  if (p.kind === "roundResult") return p.round < p.totalRounds ? "次の捜査へ" : "告発へ";
+  return "次へ";
 }
 
 function readyBarEl(): HTMLElement {
   const mine = state.myId ? state.readyIds.includes(state.myId) : false;
   const waiting = state.players.filter((p) => p.connected && !state.readyIds.includes(p.id)).map((p) => p.name);
   const root = el(`<div class="ready-bar">
-    <button class="ready-btn ${mine ? "" : "primary"}" ${mine ? "disabled" : ""}>${state.solo ? "次へ" : mine ? "準備OK" : "準備OK(全員そろうと次へ)"}</button>
+    <button class="ready-btn ${mine ? "" : "primary"}" ${mine ? "disabled" : ""}>${state.solo ? soloNextLabel() : mine ? "準備OK" : "準備OK(全員そろうと次へ)"}</button>
     ${state.solo ? "" : `<span class="muted small">${waiting.length ? `待っています: ${waiting.map(esc).join("、")}` : "全員そろいました"}</span>`}</div>`);
   root.querySelector(".ready-btn")!.addEventListener("click", () => state.conn?.send({ t: "ready" }));
   return root;
@@ -1189,22 +1267,37 @@ function noticeHtml(): string {
 }
 
 function introScreen(): HTMLElement {
-  const root = el(`<div class="intro">
-    <div class="notice"><div class="head">予 告 状</div><span>${noticeHtml()}</span>
+  const insiderWarn =
+    !state.insider && state.insiderMode && state.players.filter((p) => !p.cpu).length >= INSIDER_MIN_PLAYERS
+      ? `<p class="insider-warn">この中の誰かが怪盗の内通者です。嘘のメモに気をつけてください。最後に内通者を当てると +${INSIDER_VOTE_POINTS}点。</p>`
+      : "";
+  // 1枚目: 予告状と事件のあらすじ
+  const p1 = pageEl(`<div class="notice"><div class="head">予 告 状</div><span>${noticeHtml()}</span>
       <svg class="seal" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#8c1f3a"/><circle cx="24" cy="24" r="15" fill="none" stroke="#5a1426" stroke-width="2"/>
       <path d="M12 22 Q24 14 36 22 L34 28 Q29 25 24 28 Q19 25 14 28 Z" fill="#f6dc8c"/></svg></div>
     ${state.solo ? `<p class="case-lead">事件ファイル${state.solo.id}「${esc(state.solo.title)}」 ── ${esc(state.solo.intro)}</p>` : ""}
     ${state.solo?.ruleText ? `<p class="case-rule-lead">特別ルール: ${esc(state.solo.ruleText)}</p>` : ""}
-    ${insiderCard()}
-    ${!state.insider && state.insiderMode && state.players.filter((p) => !p.cpu).length >= INSIDER_MIN_PLAYERS ? `<p class="insider-warn">この中の誰かが怪盗の内通者です。嘘のメモに気をつけてください。最後に内通者を当てると +${INSIDER_VOTE_POINTS}点。</p>` : ""}
-    <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。予告状の「ただし」にも、盗まれない品のヒントが隠れています(手帳に書き写しました)。</p>
+    <p class="page-note">予告状の「ただし」には、盗まれない品のヒントが隠れています(手帳に書き写しました)。</p>`);
+  // 2枚目: 招待客8人
+  const p2 = pageEl(`<p class="page-lead">招待客は8人。この中のひとりが怪盗です。</p>
     <div class="guest-gallery">${state.guests
-      .map(
-        (g) => `<figure class="guest">${guestSvg(g, 80)}<figcaption><b>${esc(g.name)}</b>${traitChips(g) ?? ""}<small>${esc(traitText(g))}</small></figcaption></figure>`,
-      )
-      .join("")}</div>
-  </div>`);
-  root.insertBefore(readyBarEl(), root.querySelector(".guest-gallery"));
+      .map((g) => `<figure class="guest">${guestSvg(g, 72)}<figcaption><b>${esc(g.name)}</b>${traitChips(g) ?? `<small>${esc(traitText(g))}</small>`}</figcaption></figure>`)
+      .join("")}</div>`);
+  // 3枚目: 捜査の流れ(と、内通者の知らせ)
+  const p3 = pageEl(`${insiderCard()}${insiderWarn}
+    <ol class="flow-steps">
+      <li><b>捜査は4回</b><span>毎回ちがうミニゲームを、ほかの探偵と同時に解きます。</span></li>
+      <li><b>速いほど良い手がかり</b><span>1位は決定的証拠、2位は目撃証言。どちらも必ず正しい手がかりです。</span></li>
+      <li><b>手帳で絞り込む</b><span>怪盗ではないと分かった人は、右の探偵手帳で暗くなります。</span></li>
+      <li><b>最後に告発</b><span>残った人の中から、怪盗と盗まれた品をひとつずつ選びます。</span></li>
+    </ol>`);
+  const pages = [
+    { label: "予告状", body: p1 },
+    { label: "招待客", body: p2 },
+    { label: state.insider ? "あなたの役目" : "捜査の流れ", body: p3 },
+  ];
+  const root = el(`<div class="intro"></div>`);
+  root.append(pager(pages, { last: readyBarEl(), className: "intro-pager" }));
   return root;
 }
 
@@ -1226,24 +1319,36 @@ function roundResultScreen(): HTMLElement {
       ? `<div class="drop">容疑者 <b class="from">${drop.before}</b><span class="arrow">→</span><b class="to">${drop.after}</b>人 <small class="muted">確かな手がかりは手帳から自動で消えました</small></div>`
       : `<div class="drop">容疑者 <b class="to">${drop.after}</b>人のまま <small class="muted">${r.clue.kind === "rumor" ? "うわさ話は信じるなら手帳の「うわさを信じて消す」で消せます" : ""}</small></div>`
     : "";
-  const root = el(`<div class="round-result">
-    ${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}
-    <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${decorateTraits(withFaces(r.clue.text, state.guests, 26))}</p>
-    ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります。自動では消えません</p>` : ""}</div>
-    ${r.event ? `<div class="clue-card clue-event"><div class="tag">幕間の出来事(全員が見ています)</div><p>${decorateTraits(withFaces(r.event.text, state.guests, 26))}</p></div>` : ""}
-    ${dropHtml}
-    <ol class="ranking-mini">${rows}</ol>
-    ${state.solo ? "" : `<p class="muted small">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}
-  </div>`);
-  root.append(readyBarEl());
+  // 手がかり / 幕間の出来事 / 順位 / 作戦 をページに分ける。「準備OK」はどのページでも下に出す
+  const pages = [
+    {
+      label: "あなたの手がかり",
+      body: pageEl(`<div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${decorateTraits(withFaces(r.clue.text, state.guests, 26))}</p>
+    ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります。自動では消えません</p>` : ""}</div>${dropHtml}`),
+    },
+  ];
+  if (r.event)
+    pages.push({
+      label: "幕間の出来事",
+      body: pageEl(`<div class="clue-card clue-event"><div class="tag">幕間の出来事(全員が見ています)</div><p>${decorateTraits(withFaces(r.event.text, state.guests, 26))}</p></div>`),
+    });
+  pages.push({
+    label: "順位",
+    body: pageEl(`<ol class="ranking-mini">${rows}</ol>
+    ${state.solo ? "" : `<p class="muted small page-note">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}`),
+  });
   const early = earlyAccuseEl(r.round);
   const tip = tipBoxEl(r.round);
   if (early.tagName !== "SPAN" || tip.tagName !== "SPAN") {
-    const labels = [early.tagName !== "SPAN" ? "早期告発" : "", tip.tagName !== "SPAN" ? "メモを渡す" : ""].filter(Boolean).join("・");
-    const tactics = el(`<details class="tactics"><summary>作戦(${labels})</summary><div class="tactics-body"></div></details>`);
-    tactics.querySelector(".tactics-body")!.append(early, tip);
-    root.append(tactics);
+    const labels = [early.tagName !== "SPAN" ? "早期告発" : "", tip.tagName !== "SPAN" ? "メモ" : ""].filter(Boolean).join("・");
+    const body = pageEl(``, "tactics-body");
+    body.append(early, tip);
+    pages.push({ label: `作戦(${labels})`, body });
   }
+  const footer = el(`<div class="result-footer"></div>`);
+  footer.append(readyBarEl());
+  const root = el(`<div class="round-result">${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}</div>`);
+  root.append(pager(pages, { footer, className: "result-pager" }));
   return root;
 }
 
@@ -1415,6 +1520,7 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
 /** 部屋(または1人モード)から抜けて、タイトルか事件ファイル一覧へ戻る。前のゲームの表示が残らないように片づける */
 function leaveRoom(to: "title" | "cases") {
   if (!state.solo) forgetLastRoom();
+  titleOnline = false;
   state.conn?.close();
   state.conn = null;
   state.code = null;
@@ -1509,29 +1615,35 @@ function finaleScreen(): HTMLElement {
         <td class="${a.treasureId === f.treasureId ? "hit" : "miss"}">${t ? esc(t.name) : "-"}</td><td>+${a.points}${a.early ? `<br/><small class="early-tag">捜査${a.early}で早期告発${a.bonus ? ` (+${a.bonus})` : ""}</small>` : ""}</td></tr>`;
     })
     .join("");
-  const root = el(`<div class="finale">
-    ${ornateTitle("UNMASKED", "仮面の下の素顔")}
-    <div class="reveal"><div class="culprit-art">${guestSvg(culprit, 130)}</div><div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
+  // 1枚目: 正体と名探偵 / 2枚目: 答え合わせ / 3枚目: 名場面と得点 / 4枚目: みんなの手帳
+  const p1 = pageEl(`<div class="reveal"><div class="culprit-art">${guestSvg(culprit, 130)}</div><div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
       <p class="stolen">${treasureSvg(treasure.id, 40)}盗まれたのは「${esc(treasure.name)}」</p></div></div>
     ${winner ? `<p class="winner">${faceOf(winner.playerId, 56, "winner-face")}名探偵は ${esc(winner.name)}!<span class="winner-score">${winner.score}点</span></p>` : ""}
-    ${soloVerdict(f)}
-    <div class="finale-actions-slot"></div>
-    <table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
+    ${soloVerdict(f)}`);
+  const p2 = pageEl(`<table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
     ${
       f.insider
         ? `<div class="insider-result"><p>内通者は <b>${esc(f.insider.name)}</b> でした(探偵が怪盗を外した分 +${f.insider.points}点)</p>
       <ul>${f.insider.votes.map((v) => `<li>${esc(v.name)} → ${v.target ? esc(state.players.find((p) => p.id === v.target)?.name ?? "?") : "(投票なし)"} ${v.correct ? `<b class="hit">的中 +${INSIDER_VOTE_POINTS}</b>` : ""}</li>`).join("")}</ul></div>`
         : ""
-    }
-    ${
-      f.highlights?.length
-        ? `<div class="highlights">${f.highlights.map((h) => `<div class="hl"><div class="hl-title">${esc(h.title)}</div><div class="hl-name">${esc(h.name)}</div><div class="hl-detail small">${esc(h.detail)}</div></div>`).join("")}</div>`
-        : ""
-    }
+    }`);
+  const p3 = pageEl(`${
+    f.highlights?.length
+      ? `<div class="highlights">${f.highlights.map((h) => `<div class="hl"><div class="hl-title">${esc(h.title)}</div><div class="hl-name">${esc(h.name)}</div><div class="hl-detail small">${esc(h.detail)}</div></div>`).join("")}</div>`
+      : ""
+  }
     <h3>最終得点</h3>
-    <ol class="final-scores">${f.finalScores.map((s) => `<li>${faceOf(s.playerId, 30)}${titleBadge(state.players.find((p) => p.id === s.playerId)?.title)}${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>
-    ${notebooksHtml(f)}
-  </div>`);
+    <ol class="final-scores">${f.finalScores.map((s) => `<li>${faceOf(s.playerId, 30)}${titleBadge(state.players.find((p) => p.id === s.playerId)?.title)}${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>`);
+  const pages = [
+    { label: "正体", body: p1 },
+    { label: "答え合わせ", body: p2 },
+    { label: "名場面と得点", body: p3 },
+  ];
+  const books = notebooksPage(f);
+  if (books) pages.push({ label: "みんなの手帳", body: books });
+  const root = el(`<div class="finale">${ornateTitle("UNMASKED", "仮面の下の素顔")}</div>`);
+  // 「もう一度」などのボタンは、どのページでも下に出す
+  root.append(pager(pages, { footer: finaleActions(), className: "finale-pager" }));
   if (!judged.has(f) && !alreadyJudged(f)) {
     judged.add(f);
     const fresh = judgeFinale({
@@ -1544,8 +1656,6 @@ function finaleScreen(): HTMLElement {
     });
     if (fresh.length) window.setTimeout(() => showAchievementToast(fresh), state.solo ? 6500 : 4500);
   }
-  // 勝者のすぐ下に「もう一度」などのボタンを置く(スクロールしなくても押せるように)
-  root.querySelector(".finale-actions-slot")!.replaceWith(finaleActions());
   if (!unmaskPlayed.has(f)) {
     unmaskPlayed.add(f);
     root.append(unmaskShow(culprit, treasure));
@@ -1585,21 +1695,27 @@ function showAchievementToast(list: AchievementDef[]) {
   }, 7000);
 }
 
-/** 結末の「みんなの手帳」: 誰がどの手がかりを持っていたか、うわさ・メモが本当だったか */
-function notebooksHtml(f: FinaleResult): string {
+/** 結末の「みんなの手帳」: 誰がどの手がかりを持っていたか、うわさ・メモが本当だったか。1人ずつ切り替えて見る */
+function notebooksPage(f: FinaleResult): HTMLElement | null {
   const books = (f.notebooks ?? []).filter((b) => b.clues.length > 0);
-  if (books.length === 0) return "";
-  return `<details class="all-notebooks"><summary>みんなの手帳を見る(うわさとメモの本当・嘘つき)</summary><div class="books">${books
-    .map(
-      (b) => `<div class="book"><h4>${esc(b.name)}</h4><ol>${b.clues
-        .map(
-          (c) => `<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${decorateTraits(withFaces(c.text, state.guests, 18))}${
-            c.truth === undefined ? "" : c.truth ? ` <b class="truth ok">本当</b>` : ` <b class="truth lie">嘘</b>`
-          }</li>`,
-        )
-        .join("")}</ol></div>`,
-    )
-    .join("")}</div></details>`;
+  if (books.length === 0) return null;
+  const page = pageEl(`<p class="page-lead small">うわさ話とメモが本当だったか、嘘だったかが分かります。</p>
+    <div class="book-tabs">${books.map((b, i) => `<button class="book-tab ${i === 0 ? "on" : ""}" data-i="${i}">${esc(b.name)}</button>`).join("")}</div>
+    <div class="book"></div>`);
+  const box = page.querySelector<HTMLElement>(".book")!;
+  const show = (i: number) => {
+    box.innerHTML = `<ol>${books[i].clues
+      .map(
+        (c) => `<li class="clue-${c.kind}"><span class="tag">${CLUE_LABEL[c.kind]}</span>${decorateTraits(withFaces(c.text, state.guests, 18))}${
+          c.truth === undefined ? "" : c.truth ? ` <b class="truth ok">本当</b>` : ` <b class="truth lie">嘘</b>`
+        }</li>`,
+      )
+      .join("")}</ol>`;
+    page.querySelectorAll(".book-tab").forEach((x, j) => x.classList.toggle("on", j === i));
+  };
+  page.querySelectorAll<HTMLButtonElement>(".book-tab").forEach((b) => b.addEventListener("click", () => show(Number(b.dataset.i))));
+  show(0);
+  return page;
 }
 
 /** CPUライバルのつぶやきを画面の左下に吹き出しで出す */
