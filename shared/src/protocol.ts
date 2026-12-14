@@ -302,7 +302,7 @@ export const LEVEL_SCHEDULE: Record<Difficulty, Level[]> = {
 export type Phase =
   | { kind: "lobby" }
   | { kind: "intro"; endsAt: number; notice: string }
-  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number }
+  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean }
   | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };

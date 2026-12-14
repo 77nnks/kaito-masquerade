@@ -17,6 +17,7 @@ export interface CaseRules {
   minigameMs?: number; // ミニゲームの制限時間
   pictureOnly?: boolean; // 文章を読むミニゲームを出さない
   disguise?: boolean; // 怪盗が捜査ごとに仮面の色を変える
+  tutorial?: boolean; // 画面の要所に遊び方の案内を出す(クライアントだけが使う)
 }
 
 export const CASE_FILES: CaseFileDef[] = [
@@ -24,11 +25,11 @@ export const CASE_FILES: CaseFileDef[] = [
     id: 1,
     difficulty: "easy",
     title: "はじめての舞踏会",
-    intro: "探偵として初めて招かれた舞踏会。ライバルの見習い探偵たちも、まだ手探りのようだ。",
-    rivals: [
-      { name: "見習いのミナト", skill: 0.25 },
-      { name: "新聞記者のリコ", skill: 0.3 },
-    ],
+    intro: "探偵として初めて招かれた舞踏会。ライバルは見習い探偵のミナトひとり。案内に沿って、捜査の流れをつかもう。",
+    // 2人で遊ぶので最下位の「うわさ話(嘘まじり)」は出ない。最初の事件は練習を兼ねる
+    rivals: [{ name: "見習いのミナト", skill: 0.25 }],
+    rules: { tutorial: true, pictureOnly: true },
+    ruleText: "練習の事件: 画面に案内が出ます。絵で解く捜査だけで、嘘の手がかりはありません",
   },
   {
     id: 2,

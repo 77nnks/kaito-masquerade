@@ -15,7 +15,7 @@ import {
   rotateMask,
 } from "../src/game/minigames2";
 import { SYMMETRIC_KINDS, _sameItem, checkJigsaw, gemKey, generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "../src/game/minigames3";
-import { TEXT_MINIGAMES, pickRounds } from "../src/game/game";
+import { ALL_MINIGAMES, EASY_START, LAST_SPURT_MS, TEXT_MINIGAMES, pickRounds } from "../src/game/game";
 import { Game, type Timings } from "../src/game/game";
 import {
   _factsConsistent,
@@ -462,7 +462,7 @@ describe("新しいミニゲーム", () => {
         expect(new Set(code).size).toBe(puzzle.slots);
         expect(code.every((c) => c >= 0 && c < puzzle.colors)).toBe(true);
         expect(feedback!(answer)).toEqual({ hit: puzzle.slots, blow: 0 });
-        expect(wrongPenaltyMs).toBe(3000);
+        expect(wrongPenaltyMs).toBeUndefined(); // 罰はほかと同じ5秒
       }
     }
   });
@@ -546,6 +546,13 @@ describe("絵で解くミニゲーム", () => {
       const r = pickRounds(seededRng(s));
       expect(new Set(r).size).toBe(4);
       expect(r.filter((g) => TEXT_MINIGAMES.includes(g)).length).toBeLessThanOrEqual(1);
+      expect(EASY_START).toContain(r[0]); // 捜査1は一目で分かるもの
+    }
+    // 絵だけのルールでも捜査1は一目で分かるもの
+    for (let s = 0; s < 100; s++) {
+      const r = pickRounds(seededRng(s), ALL_MINIGAMES.filter((g) => !TEXT_MINIGAMES.includes(g)));
+      expect(new Set(r).size).toBe(4);
+      expect(EASY_START).toContain(r[0]);
     }
   });
 });
@@ -633,8 +640,8 @@ describe("ゲームの進行", () => {
       expect(last(a, "puzzle")?.round).toBe(round);
       // a は1回まちがえてから正解、b は正解
       game.handle(a, { t: "answer", round, answer: typeof answer === "number" ? (answer + 1) % 5 : "WRONG", elapsedMs: 1000 });
-      // 合言葉だけはペナルティが軽い(何度も試すゲームのため)
-      expect(last(a, "answerResult")).toMatchObject({ t: "answerResult", correct: false, penaltyMs: game._debug.phase.kind === "minigame" && game._debug.phase.game === "password" ? 3000 : 5000 });
+      // まちがえたときの罰はどのミニゲームも5秒
+      expect(last(a, "answerResult")).toMatchObject({ t: "answerResult", correct: false, penaltyMs: 5000 });
       game.handle(a, { t: "answer", round, answer, elapsedMs: 2000 });
       game.handle(b, { t: "answer", round, answer, elapsedMs: 4000 });
       // 全員正解したら時間切れを待たずに結果へ
@@ -744,6 +751,42 @@ describe("ゲームの進行", () => {
     game.handle(me, { t: "accuse", guestId: 0, treasureId: 0 });
     expect(game._debug.phase.kind).toBe("finale");
     expect(last(me, "finale")!.result.accusations).toHaveLength(3);
+  });
+
+  it("1人モード: 自分が解いたらCPUを待たずに結果へ進み、順位はCPUの解答時間どおり", () => {
+    const { game, last } = setup();
+    const me = game.join("のん") as string;
+    game.addCpu("ミナト", 0.3);
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", round: 1 });
+    game.handle(me, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1000 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    const res = last(me, "roundResult")!;
+    expect(res.ranking[0]).toMatchObject({ name: "のん", solved: true, clueKind: "decisive" });
+    // 解いたCPUの時間は早い順に並ぶ
+    const times = res.ranking.filter((r) => r.solved).map((r) => r.timeMs);
+    expect([...times].sort((x, y) => x - y)).toEqual(times);
+  });
+
+  it("2人以上で最後の1人になると、残り時間が20秒に縮む", () => {
+    const { game, advance, last } = setup({ minigameMs: 90_000 });
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const ph0 = game._debug.phase;
+    if (ph0.kind !== "minigame") throw new Error("minigameではない");
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 3000 });
+    const ph = game._debug.phase;
+    if (ph.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph.lastSpurt).toBe(true);
+    expect(ph.endsAt).toBeLessThan(ph0.endsAt);
+    expect(last(b, "room")?.phase).toMatchObject({ kind: "minigame", lastSpurt: true });
+    advance(); // 20秒で時間切れ
+    expect(game._debug.phase.kind).toBe("roundResult");
+    expect(LAST_SPURT_MS).toBe(20_000);
   });
 
   it("5人目は入れない", () => {

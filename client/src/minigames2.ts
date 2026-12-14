@@ -379,7 +379,7 @@ export function password(root: HTMLElement, p: PasswordPuzzle, send: (a: string)
   const wrap = el(`<div class="pw-wrap"></div>`);
   wrap.append(left, right);
   root.append(wrap);
-  const st = status(root, "まちがえるたびに3秒加算されます。少ない回数で見破ろう。");
+  const st = status(root, "まちがえるたびに5秒加算されます。少ない回数で見破ろう。");
   render();
   return {
     onResult(correct, penalty, feedback) {
