@@ -35,6 +35,8 @@ jobs:
       - name: Build
         env:
           VITE_SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL }}
+          # Releases に載せるときは build-N をタイトルに出す(載せない試しのビルドは「試作 N」)
+          VITE_APP_BUILD: ${{ inputs.release && format('build-{0}', github.run_number) || format('試作 {0}', github.run_number) }}
         run: npm run tauri -w client -- build --no-bundle
       - name: Zip
         shell: pwsh

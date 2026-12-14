@@ -21,6 +21,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: 通信の形を変えたら版を上げているか
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          scripts/check-protocol-version.sh "${{ github.event.pull_request.base.sha }}"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -53,7 +58,7 @@ jobs:
         shell: bash
         run: |
           curl -fsS --max-time 10 http://localhost:8787/health |
-            jq -e '.ok == true and .name == "kaito-masquerade" and (.version | type == "string" and length > 0)'
+            jq -e '.ok == true and .name == "kaito-masquerade" and (.version | type == "string" and length > 0) and (.protocol | type == "number")'
       - name: 通信だけの通し確認(smoke)
         run: node server/scripts/smoke.mjs http://localhost:8787
       - name: ブラウザで遊ぶ確認(画面遷移・設定・1人・2人・全種目の練習)

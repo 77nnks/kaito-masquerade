@@ -1,7 +1,10 @@
 // 中継サーバーとの通信
 import { myTitle } from "./achievements";
 import { myAvatar } from "./avatars";
-import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
+import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
+
+/** 配布版のビルド番号(Releases の build-N と同じ)。手元で動かしているときは「開発版」 */
+export const APP_BUILD = (import.meta.env.VITE_APP_BUILD as string | undefined) || "開発版";
 
 const SERVER_KEY = "km.serverUrl";
 // 開発中は手元の wrangler dev、配布版は公開済みの中継サーバーにつなぐ
@@ -67,7 +70,7 @@ export class Connection {
       this.retry = 0;
       this.onStatus("open");
       const playerId = sessionStorage.getItem(`km.player.${this.code}`) ?? undefined;
-      this.send({ t: "hello", name: this.name, playerId, avatar: myAvatar(), title: myTitle() });
+      this.send({ t: "hello", name: this.name, playerId, avatar: myAvatar(), title: myTitle(), protocol: PROTOCOL_VERSION });
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string) as ServerMsg;
@@ -77,7 +80,7 @@ export class Connection {
         // アプリを閉じてしまっても、タイトルの「ゲームに戻る」から同じ席に戻れるように覚えておく
         localStorage.setItem(LAST_ROOM_KEY, JSON.stringify({ code: this.code, playerId: msg.playerId, at: Date.now() }));
       }
-      if (msg.t === "error") this.closedByUser = true; // 参加を断られたら再接続しない
+      if (msg.t === "error") this.closedByUser = true; // 参加を断られた(版違いを含む)ら再接続しない
       this.onMessage(msg);
     };
     ws.onclose = () => {

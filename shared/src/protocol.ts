@@ -1,6 +1,17 @@
 // クライアントとサーバー(Durable Object)で共有する型。
 // 犯人・盗品・ミニゲームの正解はサーバーだけが持ち、ここには載せない。
 
+/**
+ * 通信の版。古いアプリが新しい中継サーバーにつながると、知らないミニゲームや項目を受けて止まるため、
+ * 接続時(hello)にこの番号を照合し、違えば部屋に入れずに更新を促す。
+ * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
+ * (CI が、このファイルを変えたのに番号が同じままだと止める)。
+ */
+export const PROTOCOL_VERSION = 1;
+
+/** 最新版のアプリを置いている場所(版が古いときに案内する) */
+export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
+
 export type MaskColor = "red" | "blue" | "gold" | "green";
 export type Height = "tall" | "short";
 export type Gloves = "white" | "black";
@@ -363,12 +374,12 @@ export type ServerMsg =
   | { t: "tipSent"; round: number } // メモを渡せた(1ラウンドに1回)
   // 内通者モードで内通者に選ばれた人にだけ送る。内通者は答えを知っている役なので、例外として本人にだけ答えを渡す
   | { t: "role"; role: "insider"; culpritId: number; treasureId: number }
-  | { t: "error"; message: string };
+  | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 // --- クライアント → サーバー ---
 
 export type ClientMsg =
-  | { t: "hello"; name: string; playerId?: string; avatar?: number; title?: string }
+  | { t: "hello"; name: string; playerId?: string; avatar?: number; title?: string; protocol?: number } // protocol: PROTOCOL_VERSION(古いアプリは送らない)
   | { t: "start"; difficulty?: Difficulty }
   | { t: "settings"; difficulty?: Difficulty; insider?: boolean } // 部屋主が難しさ・内通者モードを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
