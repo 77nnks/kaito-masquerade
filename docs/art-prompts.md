@@ -28,6 +28,11 @@
 - 文字は入れない(画面の文字はゲームが描きます)。
 - 背景は暗めに。上にパネルや文字が重なるため、画面中央を明るくしすぎない。
 
+## 現在の素材(2026-12-14)
+
+タイトル画・背景10枚・盗品4つは ChatGPT の画像生成で作り、`client/public/assets/img/*.webp` に置いています(背景 1536×1024、タイトル 1260×840、盗品 256×256 の透過)。
+作り直すときは同じ名前で上書きすれば反映されます。
+
 ## 素材一覧
 
 | キー | ファイル(例) | サイズ | 使う場所 | 備考 |
@@ -91,6 +96,12 @@
 
 ### bg-staircase(大階段)
 共通スタイル + Grand staircase with red carpet rising to an arched window, two large framed portraits on the walls, heavy wine-red curtains on both edges, dramatic mood for an accusation.
+
+### bg-dining(食堂)
+共通スタイル + Formal dining room, a long banquet table with white tablecloth seen from the side, a row of high-backed chairs, candelabras and silver dishes on the table, a chandelier above, tall windows with moonlight. No people.
+
+### bg-clocktower(時計塔)
+共通スタイル + Inside a mansion clock tower, a huge round clock face seen from behind with moonlight shining through it, large brass gears and a hanging pendulum, wooden beams and a narrow spiral stair. No people, no numbers.
 
 ### treasure-0 〜 3(盗まれそうな品)
 共通スタイル + Single object icon, centered, transparent background, gold rim light:

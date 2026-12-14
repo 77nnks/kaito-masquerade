@@ -1,4 +1,20 @@
 {
-  "images": {},
+  "images": {
+    "treasure-0": "img/treasure-0.webp",
+    "treasure-1": "img/treasure-1.webp",
+    "treasure-2": "img/treasure-2.webp",
+    "treasure-3": "img/treasure-3.webp",
+    "bg-hall": "img/bg-hall.webp",
+    "bg-library": "img/bg-library.webp",
+    "bg-monitor": "img/bg-monitor.webp",
+    "bg-staircase": "img/bg-staircase.webp",
+    "bg-study": "img/bg-study.webp",
+    "bg-vault": "img/bg-vault.webp",
+    "bg-ballroom": "img/bg-ballroom.webp",
+    "bg-clocktower": "img/bg-clocktower.webp",
+    "bg-dining": "img/bg-dining.webp",
+    "bg-garden": "img/bg-garden.webp",
+    "title": "img/title.webp"
+  },
   "sfx": {}
 }
