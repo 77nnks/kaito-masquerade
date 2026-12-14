@@ -1,6 +1,5 @@
 // ミニゲームの画面。どれも「答えを送る → 正誤が返る」の形
 import {
-  type CameraPuzzle,
   type CipherPuzzle,
   type FingerprintPuzzle,
   type FootprintsPuzzle,
@@ -12,6 +11,7 @@ import {
   type TestimonyPuzzle,
 } from "../../shared/src/protocol";
 import { fingerprintSvg, guestSvg, withFaces } from "./art";
+import { camera } from "./camera";
 import { el, esc } from "./dom";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
@@ -187,72 +187,12 @@ function cipher(root: HTMLElement, p: CipherPuzzle, send: (a: string) => void): 
   };
 }
 
-// ---------------- 防犯カメラの記憶 ----------------
-
-function camera(root: HTMLElement, p: CameraPuzzle, guests: Guest[], send: (a: string) => void): MinigameView {
-  root.append(el(`<div class="mg-intro">防犯カメラの映像は<strong>${p.viewMs / 1000}秒</strong>だけ映ります。誰がどこで何を持っていたか、よく覚えてください。</div>`));
-  const screen = el(`<div class="cctv">
-    <div class="cctv-label">REC ● 22:14 大広間 カメラ2 <span class="cctv-count"></span></div>
-    <div class="cctv-scene">${p.scene
-      .map((r) => {
-        const g = guests.find((x) => x.id === r.guestId);
-        return `<figure class="cctv-spot">${g ? guestSvg(g, 54) : ""}<figcaption><b>${esc(r.spot)}</b><br/>${esc(r.item)}を持っている</figcaption></figure>`;
-      })
-      .join("")}</div></div>`);
-  root.append(screen);
-  const count = screen.querySelector<HTMLElement>(".cctv-count")!;
-  const startedAt = performance.now();
-  const tick = setInterval(() => {
-    const left = Math.max(0, Math.ceil((p.viewMs - (performance.now() - startedAt)) / 1000));
-    count.textContent = `残り${left}秒`;
-  }, 200);
-
-  const form = el(`<form class="camera-form" hidden>${p.questions
-    .map(
-      (q, qi) => `<fieldset><legend>Q${qi + 1}. ${withFaces(q.text, guests)}</legend>${q.options
-        .map((o, oi) => `<label class="choice"><input type="radio" name="q${qi}" value="${oi}"/>${withFaces(o, guests, 26)}</label>`)
-        .join("")}</fieldset>`,
-    )
-    .join("")}<button type="submit" class="primary">これで答える</button></form>`) as HTMLFormElement;
-  root.append(form);
-  const st = statusLine(root);
-  root.querySelector(".mg-status")!.textContent = "映像が消えたら質問に答えてください。まちがえると5秒加算されます。";
-
-  setTimeout(() => {
-    clearInterval(tick);
-    screen.classList.add("off");
-    screen.innerHTML = `<div class="cctv-noise">映像は終了しました</div>`;
-    screen.classList.add("ended");
-    form.hidden = false;
-  }, p.viewMs);
-
-  let done = false;
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (done) return;
-    const picks = p.questions.map((_, qi) => form.querySelector<HTMLInputElement>(`input[name="q${qi}"]:checked`)?.value);
-    if (picks.some((x) => x === undefined)) return;
-    send(picks.join("-"));
-  });
-  return {
-    onResult(correct, penalty) {
-      if (correct) {
-        done = true;
-        form.querySelectorAll("input,button").forEach((x) => ((x as HTMLInputElement).disabled = true));
-        st.solved(penalty);
-      } else {
-        st.wrong(penalty);
-      }
-    },
-  };
-}
-
 // ---------------- 金庫破り ----------------
 
 function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): MinigameView {
   root.append(
     el(`<div class="mg-intro">ダイヤルを回して、<strong>手応えが一番強い</strong>目盛りで止めよ。3つ止めると開くか試します。<br/>
-      <span class="small muted">ホイール・ドラッグ・←→キーで回す / Enterかボタンで決定。弱い手応えはにせものかもしれない</span></div>`),
+      <span class="small muted">ホイール・ドラッグ・←→キーで回す / Enterかボタンで決定。回した目盛りの手応えはダイヤルの内側の輪に残ります。いちばん明るく光る所が本物(弱い山はにせもの)</span></div>`),
   );
   const box = el(`<div class="safe">
     <svg class="dial" viewBox="-110 -110 220 220" width="260" height="260">
@@ -264,6 +204,7 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
           long ? `<text y="-70" text-anchor="middle" font-size="11" fill="#ece6d6">${i}</text>` : ""
         }</g>`;
       }).join("")}</g>
+      <g class="dial-log"></g>
       <circle r="40" fill="#1b1729" stroke="#4a4170"/>
       <path d="M0 -108 L-7 -122 L7 -122 Z" fill="#d6304a"/>
     </svg>
@@ -277,7 +218,7 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     </div></div>`);
   root.append(box);
   const st = statusLine(root);
-  root.querySelector(".mg-status")!.textContent = "まちがえると5秒加算され、最初の数字からやり直しです。";
+  root.querySelector(".mg-status")!.textContent = "まちがえると5秒加算されます。合っていた数字はそのまま残ります。";
 
   const face = box.querySelector<SVGGElement>(".dial-face")!;
   const numEl = box.querySelector<HTMLElement>(".safe-num")!;
@@ -287,6 +228,20 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
   let step = 0;
   let chosen: number[] = [];
   let done = false;
+  // 聴診の記録: 今の数字で回した目盛りの手応え(ダイヤルの内側の輪に出す)
+  const logG = box.querySelector<SVGGElement>(".dial-log")!;
+  let heard: (number | null)[] = new Array(p.dialSize).fill(null);
+  const drawLog = () => {
+    logG.innerHTML = heard
+      .map((v, i) => {
+        if (v === null) return "";
+        const a = (i / p.dialSize) * 360 - (pos / p.dialSize) * 360;
+        const len = 4 + v * 16;
+        const color = v >= 0.95 ? "#ffe9a0" : v >= 0.4 ? "#e0b23c" : "#6a5f8a";
+        return `<g transform="rotate(${a})"><rect x="-3" y="${-44 - len}" width="6" height="${len}" rx="2" fill="${color}"${v >= 0.95 ? ' style="filter:drop-shadow(0 0 4px #ffe9a0)"' : ""}/></g>`;
+      })
+      .join("");
+  };
 
   const draw = () => {
     face.setAttribute("transform", `rotate(${(-pos / p.dialSize) * 360})`);
@@ -296,6 +251,8 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     const jitter = (Math.random() - 0.5) * 0.08;
     bar.style.width = `${Math.max(2, Math.min(100, (v + jitter) * 100))}%`;
     bar.classList.toggle("strong", v >= 0.95);
+    if (step < 3) heard[pos] = Math.max(0, Math.min(1, v + jitter));
+    drawLog();
     slots.forEach((s, i) => {
       s.textContent = chosen[i] !== undefined ? String(chosen[i]) : "-";
       s.classList.toggle("active", i === step);
@@ -310,13 +267,16 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     if (done || step >= 3) return;
     chosen[step] = pos;
     step++;
+    heard = new Array(p.dialSize).fill(null);
     draw();
     if (step === 3) send(chosen.join("-"));
   };
-  const reset = () => {
+  /** keep 桁目までを残してやり直す */
+  const reset = (keep = 0) => {
     if (done) return;
-    chosen = [];
-    step = 0;
+    chosen = chosen.slice(0, keep);
+    step = keep;
+    heard = new Array(p.dialSize).fill(null);
     draw();
   };
 
@@ -349,18 +309,21 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
   };
   document.addEventListener("keydown", onKey);
   box.querySelector(".safe-set")!.addEventListener("click", setDigit);
-  box.querySelector(".safe-reset")!.addEventListener("click", reset);
+  box.querySelector(".safe-reset")!.addEventListener("click", () => reset());
   draw();
 
   return {
-    onResult(correct, penalty) {
+    onResult(correct, penalty, feedback) {
       if (correct) {
         done = true;
         box.classList.add("opened");
         st.solved(penalty);
       } else {
         st.wrong(penalty);
-        reset();
+        // 前から合っていた数字は残す(サーバーが合っていた桁数を返す)
+        const keep = Math.min(2, feedback?.hit ?? 0);
+        reset(keep);
+        root.querySelector(".mg-status")!.textContent += keep ? ` ${keep}つ目までは合っています。${keep + 1}つ目から探し直し。` : " 1つ目からちがいます。";
       }
     },
   };

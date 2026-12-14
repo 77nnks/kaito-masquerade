@@ -140,8 +140,15 @@ export function solve(puzzle, tried, history = []) {
   }
   if (puzzle.kind === "perfume") return solvePerfume(puzzle);
   if (puzzle.kind === "camera") {
-    // 総当たり(質問の数だけ4択の組み合わせ)
-    return puzzle.questions.map((_, q) => Math.floor(tried / 4 ** q) % 4).join("-");
+    // 映像(scene)から各質問の答えを引く
+    return puzzle.questions
+      .map((q) => {
+        const row = puzzle.scene.find((r) =>
+          q.ask === "who" ? r.spot === q.spot : q.ask === "item" || q.guestId !== undefined ? r.guestId === q.guestId : r.item === q.item,
+        );
+        return q.options.indexOf(q.ask === "who" ? row.guestId : q.ask === "item" ? row.item : row.spot);
+      })
+      .join("-");
   }
   if (puzzle.kind === "testimony") return tried; // 総当たり
   throw new Error(`自動解答がありません: ${puzzle.kind}`);

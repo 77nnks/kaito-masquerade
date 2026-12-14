@@ -81,6 +81,7 @@ interface State {
   tipRound: number; // メモを渡したラウンド
   insiderMode: boolean;
   solvedIds: string[];
+  gaveUpIds: string[]; // このラウンドを諦めた探偵
   solvedRounds: Set<number>; // この試合で自分が解いた捜査
   insider: { culpritId: number; treasureId: number } | null; // 自分が内通者のときだけ
   error: string | null;
@@ -117,6 +118,7 @@ const state: State = {
   tipRound: 0,
   insiderMode: false,
   solvedIds: [],
+  gaveUpIds: [],
   solvedRounds: new Set(),
   insider: null,
   error: null,
@@ -222,6 +224,7 @@ function onServer(msg: ServerMsg) {
       state.insiderMode = !!msg.insiderMode;
       const newly = (msg.solvedIds ?? []).filter((id) => !state.solvedIds.includes(id) && id !== state.myId);
       state.solvedIds = msg.solvedIds ?? [];
+      state.gaveUpIds = msg.gaveUpIds ?? [];
       if (newly.length > 0 && state.phase.kind === "minigame") sfx("tick");
       state.difficulty = msg.difficulty ?? "normal";
       state.readyIds = msg.readyIds;
@@ -232,6 +235,7 @@ function onServer(msg: ServerMsg) {
       break;
     case "answerResult":
       minigame?.onResult(msg.correct, msg.penaltyMs, msg.feedback);
+      if (msg.correct) document.querySelector(".giveup-btn")?.remove();
       if (msg.correct && state.phase.kind === "minigame") state.solvedRounds.add(state.phase.round);
       answerEffect(msg.correct);
       return;
@@ -404,7 +408,7 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
   testimony: "執事の記録と食い違う証言をひとつ見つけ出せ",
   fingerprint: "現場の指紋とまったく同じものを選べ",
   cipher: "対応表で暗号を解き、英単語を答えよ",
-  camera: "映像を覚え、消えたあとの質問に答えよ",
+  camera: "見取り図の誰がどこで何を持っていたか覚えよ",
   safe: "ダイヤルの手応えが一番強い数字を3つ探せ",
   footprints: "怪盗の靴跡をたどり、最後の部屋を当てよ",
   wiring: "タイルを回して、全部のランプに電気を通せ",
@@ -432,9 +436,31 @@ function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void,
   );
 }
 
-/** ミニゲームの見出し。右に「遊び方」ボタン(いつでも説明を見直せる。時間は止まらない) */
-function howToHead(inner: string, kind: MinigameKind): HTMLElement {
-  const head = el(`<div class="mg-head">${inner}<button class="howto-btn" title="遊び方を見る">? 遊び方</button></div>`);
+/**
+ * ミニゲームの見出し。右に「遊び方」ボタン(いつでも説明を見直せる。時間は止まらない)と「諦める」ボタン。
+ * 諦めるは押し間違えないよう、2回押して決める
+ */
+function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void): HTMLElement {
+  const head = el(`<div class="mg-head">${inner}${onGiveUp ? `<button class="giveup-btn" title="このミニゲームを諦める(時間切れと同じ扱い)">諦める</button>` : ""}<button class="howto-btn" title="遊び方を見る">? 遊び方</button></div>`);
+  const gb = head.querySelector<HTMLButtonElement>(".giveup-btn");
+  if (gb && onGiveUp) {
+    let armed: ReturnType<typeof setTimeout> | null = null;
+    gb.addEventListener("click", () => {
+      if (!armed) {
+        gb.classList.add("armed");
+        gb.textContent = "本当に諦める?";
+        armed = setTimeout(() => {
+          armed = null;
+          gb.classList.remove("armed");
+          gb.textContent = "諦める";
+        }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      gb.remove();
+      onGiveUp();
+    });
+  }
   head.querySelector(".howto-btn")!.addEventListener("click", () => {
     if (document.querySelector(".howto-overlay")) return;
     const ov = el(`<div class="howto-overlay"></div>`);
@@ -443,6 +469,13 @@ function howToHead(inner: string, kind: MinigameKind): HTMLElement {
     document.body.append(ov);
   });
   return head;
+}
+
+/** 諦めたあと、ミニゲームの上にかぶせる札(下の操作はできなくする) */
+function giveUpCover(area: HTMLElement, text: string) {
+  area.classList.add("gave-up");
+  area.querySelector(".giveup-cover")?.remove();
+  area.append(el(`<div class="giveup-cover"><p>${esc(text)}</p></div>`));
 }
 
 function countdown(area: HTMLElement, done: () => void) {
@@ -552,7 +585,7 @@ function renderTopbar() {
     <ul class="players">${state.players
       .map(
         (pl) =>
-          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"} ${state.solvedIds.includes(pl.id) ? "solved" : ""}" title="${pl.cpu ? "CPU" : achievementName(pl.title) ? `《${achievementName(pl.title)}》` : ""}">${avatarHtml(pl.avatar, 24)}${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.solvedIds.includes(pl.id) ? `<small class="ok">解明</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
+          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"} ${state.solvedIds.includes(pl.id) ? "solved" : ""}" title="${pl.cpu ? "CPU" : achievementName(pl.title) ? `《${achievementName(pl.title)}》` : ""}">${avatarHtml(pl.avatar, 24)}${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.solvedIds.includes(pl.id) ? `<small class="ok">解明</small>` : ""}${state.gaveUpIds.includes(pl.id) ? `<small class="gaveup">諦め</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
   bar.append(leaveButton());
@@ -1032,8 +1065,12 @@ function practiceScreen(): HTMLElement {
     const guests = generateCase(Math.random).guests;
     const gen = generatePuzzle(kind, Math.random, guests, level);
     let penalty = 0;
-    stage.append(howToHead(`<h2 class="mg-title">練習 ── ${MINIGAME_LABEL[kind]}</h2><span class="level">${levelStars(level)}</span>`, kind));
     const area = el(`<div class="mg-area mg-${kind}"></div>`);
+    stage.append(
+      howToHead(`<h2 class="mg-title">練習 ── ${MINIGAME_LABEL[kind]}</h2><span class="level">${levelStars(level)}</span>`, kind, () =>
+        giveUpCover(area, "諦めました。「もう一度」で別の問題に挑戦できます。"),
+      ),
+    );
     const actions = el(`<div class="practice-actions"><button class="again">もう一度</button><button class="others">ほかのゲームを選ぶ</button></div>`);
     stage.append(area, actions);
     actions.querySelector(".again")!.addEventListener("click", () => play(kind));
@@ -1131,9 +1168,23 @@ function mountStage(stage: HTMLElement) {
       stage.append(introScreen());
       break;
     case "minigame": {
-      stage.append(howToHead(`<h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2><span class="level" title="難しさ">${levelStars(p.level)}</span>`, p.game));
       const area = el(`<div class="mg-area mg-${p.game}"></div>`);
+      const gaveUp = state.gaveUpIds.includes(state.myId ?? "");
+      const canGiveUp = !gaveUp && !state.solvedRounds.has(p.round);
+      stage.append(
+        howToHead(
+          `<h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2><span class="level" title="難しさ">${levelStars(p.level)}</span>`,
+          p.game,
+          canGiveUp
+            ? () => {
+                state.conn?.send({ t: "giveUp", round: p.round });
+                giveUpCover(area, "諦めました。ほかの探偵を待っています…(得点なし。手がかりは時間切れと同じ扱い)");
+              }
+            : undefined,
+        ),
+      );
       stage.append(area);
+      if (gaveUp) giveUpCover(area, "諦めました。ほかの探偵を待っています…");
       if (state.puzzle && state.puzzle.round === p.round) {
         const puzzle = state.puzzle.puzzle;
         // 幕間の見出しが消えるのを待ってから 3・2・1
@@ -1326,7 +1377,7 @@ function roundResultScreen(): HTMLElement {
     .map(
       (x, i) =>
         `<li class="${x.playerId === state.myId ? "me" : ""}"><span class="rk">${i + 1}位</span>${faceOf(x.playerId, 22)}<span class="nm">${esc(x.name)}</span>
-        <span class="tm">${x.solved ? `${(x.timeMs / 1000).toFixed(1)}秒` : "時間切れ"}</span><span class="pt">+${x.points}</span><span class="ck">${CLUE_LABEL[x.clueKind]}</span></li>`,
+        <span class="tm">${x.solved ? `${(x.timeMs / 1000).toFixed(1)}秒` : x.gaveUp ? "諦め" : "時間切れ"}</span><span class="pt">+${x.points}</span><span class="ck">${CLUE_LABEL[x.clueKind]}</span></li>`,
     )
     .join("");
   const drop = state.drop && state.drop.round === r.round ? state.drop : null;
@@ -1558,6 +1609,7 @@ function leaveRoom(to: "title" | "cases") {
   state.earlyAccused = [];
   state.tipRound = 0;
   state.solvedIds = [];
+  state.gaveUpIds = [];
   state.solvedRounds = new Set();
   state.insider = null;
   state.view = to;

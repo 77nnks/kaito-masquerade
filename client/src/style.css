@@ -281,14 +281,6 @@ details.server input { width: 70%; margin: 6px 6px 0 0; }
 .cipher-form { display: flex; gap: 8px; }
 .cipher-input { flex: 1; font-family: var(--latin); font-size: 1.4em; letter-spacing: 0.3em; }
 
-.cctv { background: radial-gradient(ellipse at center, #9aa89c 0%, #5f6d62 100%); border: 2px solid #3d4a40; padding: 10px; margin-bottom: 12px; min-height: 190px; position: relative; overflow: hidden; }
-.cctv::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 2px, transparent 2px 4px); }
-.cctv-label { color: #b01818; font-family: monospace; margin-bottom: 8px; }
-.cctv-scene { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.cctv-spot { margin: 0; text-align: center; color: #10140f; font-size: 0.85em; }
-.cctv-noise { color: #1d241e; text-align: center; padding: 70px 0; font-family: monospace; }
-.camera-form fieldset { border: 1px solid rgba(217, 180, 90, 0.35); margin-bottom: 10px; }
-.camera-form legend { color: var(--gold); }
 .choice { display: inline-flex; align-items: center; gap: 4px; margin: 4px 14px 4px 0; cursor: pointer; }
 
 .safe { display: flex; gap: 32px; align-items: center; justify-content: center; }
@@ -527,8 +519,6 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 .nb-guest .traits { gap: 1px; }
 .nb-guest .traits i { padding: 1px 2px; letter-spacing: -0.05em; }
 
-.cctv.ended { min-height: 0; padding: 6px 10px; }
-.cctv.ended .cctv-noise { position: static; height: auto; padding: 8px; }
 .clue-notice .tag { background: #8c1f3a; }
 .notice .hint { color: #8c1f3a; font-weight: 700; }
 /* 正体を明かす演出 */
@@ -1086,3 +1076,65 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .app-build { margin: 0; text-align: right; opacity: 0.6; }
 .update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 120; display: flex; gap: 12px; align-items: center;
   padding: 8px 14px; border: 1px solid #d9b45a; border-radius: 8px; background: rgba(28, 14, 40, 0.96); color: #fff3d6; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); }
+
+/* ================= 防犯カメラの記憶(見取り図) ================= */
+.cam-wrap { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr); gap: 14px; align-items: stretch; }
+.cam-map { position: relative; aspect-ratio: 16 / 10; border: 2px solid var(--gold-lo); border-radius: 6px; overflow: hidden; background: #2a1d2c center / cover no-repeat; filter: saturate(0.55) brightness(0.8); transition: filter 0.3s; }
+.cam-map.live { filter: none; }
+.cam-map.live::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 4px); }
+/* 見取り図の画像がないときの床(寄木張り)と壁 */
+.cam-map-plain { background:
+  linear-gradient(90deg, rgba(0, 0, 0, 0.18) 1px, transparent 1px) 0 0 / 40px 40px,
+  linear-gradient(0deg, rgba(0, 0, 0, 0.18) 1px, transparent 1px) 0 0 / 40px 40px,
+  radial-gradient(ellipse at center, #7a5a3c 0%, #4e3524 75%, #3a2619 100%);
+  box-shadow: inset 0 0 0 12px #2a1a24, inset 0 0 0 14px var(--gold-lo); }
+.cam-mark { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 4px 6px; color: var(--ink); cursor: default; font: inherit; border-radius: 10px; }
+.cam-mark:disabled { opacity: 1; }
+.cam-mark-icon { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.cam-mark-label { font-weight: 700; font-size: 0.95em; background: rgba(12, 10, 20, 0.82); color: var(--gold-hi); border: 1px solid var(--gold-lo); border-radius: 999px; padding: 1px 10px; white-space: nowrap; }
+.cam-mark.lit { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 22px 6px rgba(246, 220, 140, 0.7); background: rgba(246, 220, 140, 0.18); animation: cam-glow 1.2s ease-in-out infinite alternate; }
+@keyframes cam-glow { from { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 10px 2px rgba(246, 220, 140, 0.5); } to { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 26px 8px rgba(246, 220, 140, 0.85); } }
+.cam-map.pickable .cam-mark { cursor: pointer; }
+.cam-map.pickable .cam-mark .cam-mark-label { background: var(--wine); border-color: var(--gold-hi); }
+.cam-map.pickable .cam-mark:hover { background: rgba(246, 220, 140, 0.22); box-shadow: 0 0 0 2px var(--gold-hi); }
+.cam-mark.picked { box-shadow: 0 0 0 3px var(--ok); }
+.cam-people { position: absolute; inset: 0; pointer-events: none; }
+.cam-person { position: absolute; margin: 0; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; }
+.cam-person .guest-svg { filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.7)); }
+.cam-hold { position: absolute; right: -30px; top: 18px; background: rgba(239, 228, 201, 0.95); border: 2px solid var(--gold); border-radius: 50%; padding: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.cam-person figcaption { font-size: 0.78em; font-weight: 700; background: rgba(12, 10, 20, 0.85); color: var(--ink); border-radius: 4px; padding: 0 6px; margin-top: -2px; white-space: nowrap; }
+.cam-rec { position: absolute; left: 10px; bottom: 6px; font-family: monospace; color: #ff5a5a; background: rgba(0, 0, 0, 0.55); padding: 1px 8px; border-radius: 4px; font-size: 0.85em; }
+.cam-side { display: flex; flex-direction: column; gap: 12px; justify-content: center; min-width: 0; }
+.cam-watch { text-align: center; line-height: 1.8; }
+.cam-ask { background: var(--panel); border: 1px solid rgba(217, 180, 90, 0.4); border-radius: 8px; padding: 12px 14px; }
+.cam-qno { color: var(--gold); font-size: 0.9em; display: flex; justify-content: space-between; align-items: center; }
+.cam-back { background: none; border: 1px solid var(--gold-lo); color: var(--muted); border-radius: 4px; font: inherit; font-size: 0.85em; cursor: pointer; padding: 0 8px; }
+.cam-qtext { font-size: 1.15em; margin: 8px 0 10px; line-height: 1.8; }
+.cam-q-spot { color: var(--gold-hi); }
+.cam-q-item { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.cam-q-item .obj-img { background: var(--paper); border-radius: 50%; padding: 2px; }
+.cam-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cam-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: var(--velvet2); border: 1px solid var(--gold-lo); border-radius: 8px; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.cam-choice:hover:not(:disabled) { border-color: var(--gold-hi); background: var(--wine); }
+.cam-choice-item .obj-img { background: var(--paper); border-radius: 8px; padding: 3px; }
+.cam-replay { align-self: center; background: none; border: 1px solid var(--gold); color: var(--gold-hi); border-radius: 999px; padding: 6px 16px; font: inherit; cursor: pointer; }
+.cam-replay:hover { background: rgba(217, 180, 90, 0.15); }
+.cam-person::before { content: ""; position: absolute; left: 50%; top: 58%; width: 120px; height: 120px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(255, 236, 180, 0.55) 0%, rgba(255, 236, 180, 0.18) 45%, transparent 70%); z-index: -1; }
+.cam-links { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam-links line { stroke: var(--gold-hi); stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.85; }
+/* 宝石の鑑定: 本物の見本を左に大きく */
+.gem-wrap { display: flex; gap: 20px; align-items: center; justify-content: center; }
+.gem-sample { text-align: center; background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 12px 14px; max-width: 200px; }
+.gem-sample-label { color: var(--gold-hi); font-weight: 700; margin-bottom: 4px; }
+.gem-sample p { margin: 6px 0 0; }
+
+/* 諦める */
+.giveup-btn { margin-left: auto; background: none; border: 1px solid rgba(214, 48, 74, 0.6); color: #f3a6b4; border-radius: 999px; padding: 2px 14px; font: inherit; font-size: 0.85em; cursor: pointer; clip-path: none; }
+.giveup-btn:hover { background: rgba(214, 48, 74, 0.15); }
+.giveup-btn.armed { background: var(--red); color: #fff; border-color: var(--red); }
+.mg-head .giveup-btn + .howto-btn { margin-left: 0; }
+.mg-head .giveup-btn { align-self: center; }
+.mg-area.gave-up { position: relative; }
+.mg-area.gave-up > *:not(.giveup-cover) { pointer-events: none; filter: grayscale(0.7) brightness(0.55); }
+.giveup-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5; }
+.giveup-cover p { background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 16px 26px; font-size: 1.15em; max-width: 80%; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }

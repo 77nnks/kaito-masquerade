@@ -1,6 +1,8 @@
 // ミニゲームの問題生成。正解はサーバー側にだけ残す。
 import {
   type CameraPuzzle,
+  type CameraQuestion,
+  CAMERA_SPOTS,
   type CipherPuzzle,
   type FingerprintParams,
   type FingerprintPuzzle,
@@ -9,7 +11,6 @@ import {
   type Level,
   type MinigameKind,
   type Puzzle,
-  MASK_LABEL,
   type SafePuzzle,
   type ShoeKind,
   type TestimonyPuzzle,
@@ -275,11 +276,11 @@ export function generateCipher(rng: Rng, level: Level = 2): Generated<CipherPuzz
 
 // ---------------- 防犯カメラの記憶 ----------------
 
-const CAMERA_SPOTS = ["柱時計の前", "大階段", "暖炉のそば", "窓辺", "ピアノの横", "扉の前"];
-const CAMERA_ITEMS = ["グラス", "扇子", "花束", "手紙", "ステッキ", "懐中時計"];
+/** 手に持てる品(SHADOW_ITEM_LABEL の番号): ティーポット・燭台・バイオリン・懐中時計・王冠・こうもり傘・鳥かご・シルクハット・砂時計・鍵 */
+export const CAMERA_ITEMS = [0, 1, 2, 3, 5, 7, 9, 10, 14, 15];
 
 /** 正解を含む4択を作り、[選択肢, 正解の番号] を返す */
-function fourChoices(rng: Rng, correct: string, pool: string[]): [string[], number] {
+function fourChoices<T>(rng: Rng, correct: T, pool: T[]): [T[], number] {
   const others = shuffle(
     rng,
     [...new Set(pool)].filter((x) => x !== correct),
@@ -288,21 +289,28 @@ function fourChoices(rng: Rng, correct: string, pool: string[]): [string[], numb
   return [options, options.indexOf(correct)];
 }
 
-export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Generated<CameraPuzzle> {
-  // 難しいほど、映る人が多く、映る時間が短く、質問が多い
-  const nPeople = { 1: 4, 2: 5, 3: 6 }[level];
-  const viewMs = { 1: 10_000, 2: 8_000, 3: 6_000 }[level];
-  const nQuestions = level === 3 ? 3 : 2;
-  const spots = shuffle(rng, CAMERA_SPOTS).slice(0, nPeople);
-  const people = shuffle(rng, guests).slice(0, nPeople);
-  const items = shuffle(rng, CAMERA_ITEMS).slice(0, nPeople);
-  const scene = spots.map((spot, i) => ({ spot, guestId: people[i].id, item: items[i] }));
-  const allNames = guests.map((g) => g.name);
+/** 段階ごとの映る人数・映る時間・質問数 */
+export const CAMERA_LEVEL = {
+  1: { people: 3, viewMs: 10_000, questions: 2 },
+  2: { people: 4, viewMs: 9_000, questions: 2 },
+  3: { people: 5, viewMs: 8_000, questions: 3 },
+} as const;
 
-  // 質問の型を選ぶ(同じ型は使わない)
-  const kinds = shuffle(rng, ["who", "item", "mask"] as const).slice(0, nQuestions);
+export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Generated<CameraPuzzle> {
+  // 見取り図の目印はいつも同じ場所。難しいほど映る人が多く、映る時間が短く、質問が多い
+  const conf = CAMERA_LEVEL[level];
+  const spots = shuffle(rng, [...CAMERA_SPOTS]).slice(0, conf.people);
+  const people = shuffle(rng, guests).slice(0, conf.people);
+  const items = shuffle(rng, CAMERA_ITEMS).slice(0, conf.people);
+  // 見取り図の並び順にそろえる(左上から)
+  const scene = spots
+    .map((spot, i) => ({ spot, guestId: people[i].id, item: items[i] }))
+    .sort((x, y) => CAMERA_SPOTS.indexOf(x.spot) - CAMERA_SPOTS.indexOf(y.spot));
+
+  // 質問の型を選ぶ(同じ型は使わない)。どれも絵か見取り図で答える
+  const kinds = shuffle(rng, ["who", "item", "whereGuest", "whereItem"] as const).slice(0, conf.questions);
   const used = new Set<number>();
-  const questions: CameraPuzzle["questions"] = [];
+  const questions: CameraQuestion[] = [];
   const answers: number[] = [];
   for (const kind of kinds) {
     const idx = pick(
@@ -311,24 +319,37 @@ export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Gen
     );
     used.add(idx);
     const row = scene[idx];
-    const g = guests.find((x) => x.id === row.guestId)!;
-    let text: string;
-    let opt: [string[], number];
     if (kind === "who") {
-      text = `${row.spot}にいたのは誰?`;
       // 映っていた人を優先して紛らわしくする
-      opt = fourChoices(rng, g.name, [...people.map((p) => p.name), ...allNames]);
+      const onScreen = shuffle(rng, scene.filter((r) => r !== row).map((r) => r.guestId));
+      const rest = shuffle(rng, guests.map((g) => g.id).filter((id) => id !== row.guestId && !onScreen.includes(id)));
+      const options = shuffle(rng, [row.guestId, ...[...onScreen, ...rest].slice(0, 3)]);
+      const ans = options.indexOf(row.guestId);
+      questions.push({ ask: "who", spot: row.spot, options });
+      answers.push(ans);
     } else if (kind === "item") {
-      text = `${g.name}が持っていた物は?`;
-      opt = fourChoices(rng, row.item, [...items, ...CAMERA_ITEMS]);
+      const pool = [...items, ...shuffle(rng, CAMERA_ITEMS)];
+      const [options, ans] = fourChoices(rng, row.item, pool);
+      questions.push({ ask: "item", guestId: row.guestId, options });
+      answers.push(ans);
     } else {
-      text = `${row.item}を持っていた人物の仮面の色は?`;
-      opt = fourChoices(rng, MASK_LABEL[g.mask], Object.values(MASK_LABEL));
+      const options = [...CAMERA_SPOTS];
+      questions.push(
+        kind === "whereGuest" ? { ask: "where", guestId: row.guestId, options } : { ask: "where", item: row.item, options },
+      );
+      answers.push(options.indexOf(row.spot));
     }
-    questions.push({ text, options: opt[0] });
-    answers.push(opt[1]);
   }
-  return { puzzle: { kind: "camera", scene, viewMs, questions }, answer: answers.join("-") };
+  const answer = answers.join("-");
+  return {
+    puzzle: { kind: "camera", scene, viewMs: conf.viewMs, questions },
+    answer,
+    // まちがえたときは、何問合っていたかだけ返す(どれが合っているかは言わない)
+    feedback: (given) => {
+      const g = String(given).split("-");
+      return { hit: answers.filter((a, i) => String(a) === g[i]).length, blow: 0 };
+    },
+  };
 }
 
 // ---------------- 金庫破り ----------------
@@ -357,7 +378,17 @@ export function generateSafe(rng: Rng, level: Level = 2): Generated<SafePuzzle> 
       return Math.round(Math.max(real, fake, noise) * 100) / 100;
     });
   });
-  return { puzzle: { kind: "safe", dialSize: DIAL, feel }, answer: combo.join("-") };
+  return {
+    puzzle: { kind: "safe", dialSize: DIAL, feel },
+    answer: combo.join("-"),
+    // まちがえたときは、前から何桁目まで合っていたかを返す(合っていた数字は残してやり直せる)
+    feedback: (given) => {
+      const g = String(given).split("-").map(Number);
+      let hit = 0;
+      while (hit < 3 && g[hit] === combo[hit]) hit++;
+      return { hit, blow: 0 };
+    },
+  };
 }
 
 // ---------------- 足跡をたどれ ----------------

@@ -29,7 +29,7 @@ import {
   generateSafe,
   generateTestimony,
 } from "../src/game/minigames";
-import { MASK_LABEL } from "../../shared/src/protocol";
+import { CAMERA_SPOTS, MASK_LABEL } from "../../shared/src/protocol";
 import { seededRng } from "../src/game/rng";
 import { generatePerfume, generateShadow, mixPerfume, perfumeRatioKey } from "../src/game/minigames4";
 
@@ -184,29 +184,41 @@ describe("追加のミニゲーム", () => {
     for (let s = 0; s < 200; s++) {
       const rng = seededRng(s);
       const guests = generateCase(rng).guests;
-      const { puzzle, answer } = generateCamera(rng, guests);
-      expect(puzzle.scene).toHaveLength(5);
+      const { puzzle, answer, feedback } = generateCamera(rng, guests);
+      expect(puzzle.scene).toHaveLength(4);
+      // 目印は見取り図の並び順、人物も品も重ならない
+      const order = puzzle.scene.map((r) => CAMERA_SPOTS.indexOf(r.spot));
+      expect(order).toEqual([...order].sort((x, y) => x - y));
+      expect(new Set(puzzle.scene.map((r) => r.item)).size).toBe(4);
       const picks = String(answer).split("-").map(Number);
       expect(picks).toHaveLength(2);
       puzzle.questions.forEach((q, i) => {
-        expect(q.options).toHaveLength(4);
-        expect(new Set(q.options).size).toBe(4);
-        const chosen = q.options[picks[i]];
-        const spot = q.text.match(/^(.+)にいたのは誰\?$/);
-        const holder = q.text.match(/^(.+)が持っていた物は\?$/);
-        const mask = q.text.match(/^(.+)を持っていた人物の仮面の色は\?$/);
-        if (spot) {
-          const row = puzzle.scene.find((r) => r.spot === spot[1])!;
-          expect(guests[row.guestId].name).toBe(chosen);
-        } else if (holder) {
-          const g = guests.find((x) => x.name === holder[1])!;
-          expect(puzzle.scene.find((r) => r.guestId === g.id)!.item).toBe(chosen);
+        expect(new Set<unknown>(q.options).size).toBe(q.options.length);
+        if (q.ask === "who") {
+          expect(q.options).toHaveLength(4);
+          expect(q.options[picks[i]]).toBe(puzzle.scene.find((r) => r.spot === q.spot)!.guestId);
+        } else if (q.ask === "item") {
+          expect(q.options).toHaveLength(4);
+          expect(q.options[picks[i]]).toBe(puzzle.scene.find((r) => r.guestId === q.guestId)!.item);
         } else {
-          const row = puzzle.scene.find((r) => r.item === mask![1])!;
-          expect(MASK_LABEL[guests[row.guestId].mask]).toBe(chosen);
+          expect(q.options).toEqual([...CAMERA_SPOTS]);
+          const row = puzzle.scene.find((r) => (q.guestId !== undefined ? r.guestId === q.guestId : r.item === q.item))!;
+          expect(q.options[picks[i]]).toBe(row.spot);
         }
       });
+      // まちがえたときは合っていた数だけ返す
+      expect(feedback!(answer).hit).toBe(2);
+      expect(feedback!(picks.map((x, i) => (i === 0 ? x + 1 : x)).join("-")).hit).toBe(1);
     }
+  });
+
+  it("金庫破り: まちがえたときは前から合っていた桁数を返す", () => {
+    const { answer, feedback } = generateSafe(seededRng(1));
+    const c = String(answer).split("-").map(Number);
+    const other = (n: number) => (n + 1) % 40;
+    expect(feedback!(`${other(c[0])}-${c[1]}-${c[2]}`).hit).toBe(0);
+    expect(feedback!(`${c[0]}-${other(c[1])}-${c[2]}`).hit).toBe(1);
+    expect(feedback!(`${c[0]}-${c[1]}-${other(c[2])}`).hit).toBe(2);
   });
 
   it("金庫破り: 手応えが一番強い目盛りが正解の数字", () => {
@@ -292,8 +304,8 @@ describe("難しさの段階", () => {
         const rng = seededRng(s);
         const guests = generateCase(rng).guests;
         const { puzzle, answer } = generateCamera(rng, guests, level);
-        expect(puzzle.scene).toHaveLength({ 1: 4, 2: 5, 3: 6 }[level]);
-        expect(puzzle.viewMs).toBe({ 1: 10_000, 2: 8_000, 3: 6_000 }[level]);
+        expect(puzzle.scene).toHaveLength({ 1: 3, 2: 4, 3: 5 }[level]);
+        expect(puzzle.viewMs).toBe({ 1: 10_000, 2: 9_000, 3: 8_000 }[level]);
         expect(puzzle.questions).toHaveLength(level === 3 ? 3 : 2);
         expect(String(answer).split("-")).toHaveLength(puzzle.questions.length);
         expect(new Set(puzzle.scene.map((r) => r.guestId)).size).toBe(puzzle.scene.length);
@@ -768,6 +780,41 @@ describe("ゲームの進行", () => {
     // 解いたCPUの時間は早い順に並ぶ
     const times = res.ranking.filter((r) => r.solved).map((r) => r.timeMs);
     expect([...times].sort((x, y) => x - y)).toEqual(times);
+  });
+
+  it("諦める: 時間切れと同じ扱いで、全員が解くか諦めると結果へ進む", () => {
+    const { game, advance, last } = setup({ minigameMs: 90_000 });
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const ph0 = game._debug.phase;
+    if (ph0.kind !== "minigame") throw new Error("minigameではない");
+    game.handle(a, { t: "giveUp", round: 1 });
+    expect(last(b, "room")?.gaveUpIds).toEqual([a]);
+    // 諦めたあとの答えは受け付けない。もう1人の残り時間は縮まない
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 3000 });
+    expect(last(a, "answerResult")).toBeUndefined();
+    const ph = game._debug.phase;
+    if (ph.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph.endsAt).toBe(ph0.endsAt);
+    game.handle(b, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 5000 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    const res = last(a, "roundResult")!;
+    expect(res.ranking[0]).toMatchObject({ name: "友達", solved: true, clueKind: "decisive" });
+    expect(res.ranking[1]).toMatchObject({ name: "のん", solved: false, gaveUp: true, points: 0, clueKind: "rumor" });
+  });
+
+  it("1人モード: 諦めるとCPUを待たずに結果へ進む", () => {
+    const { game, last } = setup();
+    const me = game.join("のん") as string;
+    game.addCpu("ミナト", 0.3);
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
+    game.handle(me, { t: "giveUp", round: 1 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    expect(last(me, "roundResult")!.ranking.find((r) => r.name === "のん")).toMatchObject({ solved: false, gaveUp: true, points: 0 });
   });
 
   it("2人以上で最後の1人になると、残り時間が20秒に縮む", () => {
