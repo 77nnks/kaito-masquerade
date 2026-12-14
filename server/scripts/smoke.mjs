@@ -1,6 +1,30 @@
 // 動いている中継サーバーに2人で接続し、部屋作成から結末まで自動で遊ぶ確認用スクリプト
 // 使い方: node scripts/smoke.mjs [http://localhost:8787]
+import { readFileSync } from "node:fs";
 const base = process.argv[2] ?? "http://localhost:8787";
+
+/** 影絵合わせの画像キー(src/game/minigames4.ts の SHADOW_KEYS) */
+const SHADOW_KEYS = (() => {
+  const src = readFileSync(new URL("../src/game/minigames4.ts", import.meta.url), "utf8");
+  const m = src.match(/SHADOW_KEYS: string\[\] = \[([^\]]*)\]/);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+})();
+
+/** 香水の調合: 元の色を混ぜて目標の色になる滴数を探す */
+function solvePerfume(p) {
+  const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const mix = (d) => {
+    const t = d.reduce((a, b) => a + b, 0);
+    if (!t) return null;
+    return "#" + [0, 1, 2].map((k) => Math.round(p.bases.reduce((s, c, i) => s + hex(c)[k] * d[i], 0) / t).toString(16).padStart(2, "0")).join("");
+  };
+  const rec = (d) => {
+    if (d.length === p.bases.length) return mix(d) === p.target ? d : null;
+    for (let x = 0; x <= p.maxDrops; x++) { const r = rec([...d, x]); if (r) return r; }
+    return null;
+  };
+  return (rec([]) ?? []).join(",");
+}
 
 function permutation(n, k) {
   // k 番目の並び(辞書順)
@@ -63,6 +87,11 @@ function solvePassword(p, history) {
 
 function solve(puzzle, tried, history = []) {
   if (puzzle.kind === "wiring") return solveWiring(puzzle);
+  if (puzzle.kind === "shadow") {
+    const items = puzzle.shadows.map((sh) => SHADOW_KEYS.indexOf(sh.key));
+    return items.map((it) => puzzle.options.indexOf(it)).sort((a, b) => a - b).join(",");
+  }
+  if (puzzle.kind === "perfume") return solvePerfume(puzzle);
   if (puzzle.kind === "seating") return permutation(puzzle.people.length, tried).join(","); // 総当たり
   if (puzzle.kind === "clock") return tried * 5; // 総当たり
   if (puzzle.kind === "password") return solvePassword(puzzle, history);
