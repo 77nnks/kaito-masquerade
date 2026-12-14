@@ -1,6 +1,5 @@
 // ミニゲームの画面。どれも「答えを送る → 正誤が返る」の形
 import {
-  type CameraPuzzle,
   type CipherPuzzle,
   type FingerprintPuzzle,
   type FootprintsPuzzle,
@@ -12,6 +11,7 @@ import {
   type TestimonyPuzzle,
 } from "../../shared/src/protocol";
 import { fingerprintSvg, guestSvg, withFaces } from "./art";
+import { camera } from "./camera";
 import { el, esc } from "./dom";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
@@ -181,66 +181,6 @@ function cipher(root: HTMLElement, p: CipherPuzzle, send: (a: string) => void): 
         st.solved(penalty);
       } else {
         input.select();
-        st.wrong(penalty);
-      }
-    },
-  };
-}
-
-// ---------------- 防犯カメラの記憶 ----------------
-
-function camera(root: HTMLElement, p: CameraPuzzle, guests: Guest[], send: (a: string) => void): MinigameView {
-  root.append(el(`<div class="mg-intro">防犯カメラの映像は<strong>${p.viewMs / 1000}秒</strong>だけ映ります。誰がどこで何を持っていたか、よく覚えてください。</div>`));
-  const screen = el(`<div class="cctv">
-    <div class="cctv-label">REC ● 22:14 大広間 カメラ2 <span class="cctv-count"></span></div>
-    <div class="cctv-scene">${p.scene
-      .map((r) => {
-        const g = guests.find((x) => x.id === r.guestId);
-        return `<figure class="cctv-spot">${g ? guestSvg(g, 54) : ""}<figcaption><b>${esc(r.spot)}</b><br/>${esc(r.item)}を持っている</figcaption></figure>`;
-      })
-      .join("")}</div></div>`);
-  root.append(screen);
-  const count = screen.querySelector<HTMLElement>(".cctv-count")!;
-  const startedAt = performance.now();
-  const tick = setInterval(() => {
-    const left = Math.max(0, Math.ceil((p.viewMs - (performance.now() - startedAt)) / 1000));
-    count.textContent = `残り${left}秒`;
-  }, 200);
-
-  const form = el(`<form class="camera-form" hidden>${p.questions
-    .map(
-      (q, qi) => `<fieldset><legend>Q${qi + 1}. ${withFaces(q.text, guests)}</legend>${q.options
-        .map((o, oi) => `<label class="choice"><input type="radio" name="q${qi}" value="${oi}"/>${withFaces(o, guests, 26)}</label>`)
-        .join("")}</fieldset>`,
-    )
-    .join("")}<button type="submit" class="primary">これで答える</button></form>`) as HTMLFormElement;
-  root.append(form);
-  const st = statusLine(root);
-  root.querySelector(".mg-status")!.textContent = "映像が消えたら質問に答えてください。まちがえると5秒加算されます。";
-
-  setTimeout(() => {
-    clearInterval(tick);
-    screen.classList.add("off");
-    screen.innerHTML = `<div class="cctv-noise">映像は終了しました</div>`;
-    screen.classList.add("ended");
-    form.hidden = false;
-  }, p.viewMs);
-
-  let done = false;
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (done) return;
-    const picks = p.questions.map((_, qi) => form.querySelector<HTMLInputElement>(`input[name="q${qi}"]:checked`)?.value);
-    if (picks.some((x) => x === undefined)) return;
-    send(picks.join("-"));
-  });
-  return {
-    onResult(correct, penalty) {
-      if (correct) {
-        done = true;
-        form.querySelectorAll("input,button").forEach((x) => ((x as HTMLInputElement).disabled = true));
-        st.solved(penalty);
-      } else {
         st.wrong(penalty);
       }
     },

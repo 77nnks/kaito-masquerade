@@ -404,7 +404,7 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
   testimony: "執事の記録と食い違う証言をひとつ見つけ出せ",
   fingerprint: "現場の指紋とまったく同じものを選べ",
   cipher: "対応表で暗号を解き、英単語を答えよ",
-  camera: "映像を覚え、消えたあとの質問に答えよ",
+  camera: "見取り図の誰がどこで何を持っていたか覚えよ",
   safe: "ダイヤルの手応えが一番強い数字を3つ探せ",
   footprints: "怪盗の靴跡をたどり、最後の部屋を当てよ",
   wiring: "タイルを回して、全部のランプに電気を通せ",

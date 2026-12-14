@@ -7,7 +7,7 @@
  * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
@@ -92,13 +92,36 @@ export interface CipherPuzzle {
   hint: string;
 }
 
-// 防犯カメラの記憶: 映像を viewMs だけ見せてから、2つの質問に答える。答えは "1-3" のように選んだ番号をつなげる
+// 防犯カメラの記憶: 大広間の見取り図(目印はいつも同じ場所)に人物が立ち、品を持っている。
+// 映像を viewMs だけ見せてから質問に答える(何度でも見直せる)。答えは "1-3" のように選んだ番号をつなげる
 export interface CameraPuzzle {
   kind: "camera";
-  scene: { spot: string; guestId: number; item: string }[];
+  scene: { spot: CameraSpot; guestId: number; item: number }[]; // item は SHADOW_ITEM_LABEL の番号(絵は obj-<番号>)
   viewMs: number;
-  questions: { text: string; options: string[] }[];
+  questions: CameraQuestion[];
 }
+
+/** 見取り図の目印。並び順は固定(where の選択肢もこの順) */
+export const CAMERA_SPOTS = ["clock", "stairs", "fireplace", "window", "piano", "door"] as const;
+export type CameraSpot = (typeof CAMERA_SPOTS)[number];
+export const CAMERA_SPOT_LABEL: Record<CameraSpot, string> = {
+  clock: "柱時計",
+  stairs: "大階段",
+  fireplace: "暖炉",
+  window: "窓辺",
+  piano: "ピアノ",
+  door: "扉",
+};
+
+/**
+ * who: spot にいた人物は?(options は招待客の id)
+ * item: guestId の人物が持っていた品は?(options は品の番号)
+ * where: guestId の人物、または item を持っていた人物はどこにいた?(options は CAMERA_SPOTS 全部)
+ */
+export type CameraQuestion =
+  | { ask: "who"; spot: CameraSpot; options: number[] }
+  | { ask: "item"; guestId: number; options: number[] }
+  | { ask: "where"; guestId?: number; item?: number; options: CameraSpot[] };
 
 // 金庫破り: 3つの数字。feel[桁][目盛り] が手応えの強さ(0～1)。
 // 手応えの山から答えを探すゲームなので、この値は答えの手がかりを含む(身内用なので許容)

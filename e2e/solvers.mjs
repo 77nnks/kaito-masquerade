@@ -218,16 +218,30 @@ export async function solve(p, name, shot = async () => {}) {
       return [...document.querySelectorAll(".cipher-text span")].map(s => m.get(s.textContent)).join("");
     });
     await p.fill(".cipher-input", word); await p.press(".cipher-input", "Enter");
-  } else if (await p.$(".cctv")) {
+  } else if (await p.$(".cam-map")) {
+    // 映っている間に、目印・人物・品の組を読み取っておく(ほかの人を解いている間に映像が終わっていたら見直す)
+    if (!(await p.$(".cam-person"))) {
+      await p.waitForSelector(".cam-replay:not([hidden])", { timeout: 15000 });
+      await p.click(".cam-replay");
+    }
+    await p.waitForSelector(".cam-person", { timeout: 15000 });
+    const scene = await p.$$eval(".cam-person", fs => fs.map(f => ({ spot: f.dataset.spot, guest: f.querySelector("figcaption").textContent, item: f.querySelector(".obj-img").getAttribute("alt") ?? f.querySelector(".obj-img").textContent })));
     if (name === "A") await shot("cam-scene");
-    await p.waitForSelector(".camera-form:not([hidden])", { timeout: 15000 });
+    await p.waitForSelector(".cam-ask:not([hidden])", { timeout: 15000 });
     if (name === "A") await shot("cam-questions");
-    const nq = (await p.$$(".camera-form fieldset")).length;
-    for (let c = 0; c < 4 ** nq; c++) {
-      for (let q = 0; q < nq; q++) await p.click(`fieldset:nth-of-type(${q + 1}) label:nth-of-type(${(Math.floor(c / 4 ** q) % 4) + 1}) input`);
-      await p.click(".camera-form button");
+    for (let guard = 0; guard < 6 && !(await solved()); guard++) {
+      const q = await p.evaluate(() => ({
+        lit: document.querySelector(".cam-mark.lit")?.dataset.spot ?? null,
+        pickable: !!document.querySelector(".cam-map.pickable"),
+        text: document.querySelector(".cam-qtext")?.textContent ?? "",
+      }));
+      let row;
+      if (q.lit) row = scene.find(r => r.spot === q.lit);
+      else row = scene.find(r => q.text.includes(r.guest)) ?? scene.find(r => q.text.includes(r.item));
+      if (q.pickable) await p.click(`.cam-mark[data-spot="${row.spot}"]`);
+      else if (q.lit) await p.click(`.cam-choice:has-text("${row.guest}")`);
+      else await p.click(`.cam-choice:has-text("${row.item}")`);
       await p.waitForTimeout(150);
-      if (await solved()) break;
     }
   } else if (await p.$(".safe")) {
     for (let step = 0; step < 3; step++) {
