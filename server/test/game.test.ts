@@ -781,3 +781,24 @@ describe("早期告発", () => {
     expect(fb.points).toBe(15);
   });
 });
+
+describe("メモ(情報交換)", () => {
+  it("捜査結果の画面で1ラウンド1回だけ、相手の手帳にメモが届く", () => {
+    const { game, advance, last } = setup();
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    game.handle(a, { t: "tip", to: b, guestId: 3 }); // 捜査中は渡せない
+    expect(last(b, "clues")?.clues.some((c) => c.kind === "tip") ?? false).toBe(false);
+    advance(); // 結果1
+    game.handle(a, { t: "tip", to: b, guestId: 3 });
+    game.handle(a, { t: "tip", to: b, guestId: 4 }); // 2回目は無視
+    game.handle(a, { t: "tip", to: a, guestId: 5 }); // 自分には渡せない
+    const tips = last(b, "clues")!.clues.filter((c) => c.kind === "tip");
+    expect(tips).toHaveLength(1);
+    expect(tips[0]).toMatchObject({ clears: [3], round: 1 });
+    expect(tips[0].text).toContain("のんからのメモ");
+    expect(last(a, "tipSent")).toEqual({ t: "tipSent", round: 1 });
+  });
+});

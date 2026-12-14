@@ -22,7 +22,7 @@ import {
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
-import { MASK_COLOR, guestSvg, titleArtSvg, treasureSvg, withFaces } from "./art";
+import { MASK_COLOR, guestFace, guestSvg, titleArtSvg, treasureSvg, withFaces } from "./art";
 import { type Room, roomBg } from "./rooms";
 import { loadAssets } from "./assets";
 import { type Track, isBgmOn, playTrack, setBgm } from "./music";
@@ -58,6 +58,7 @@ interface State {
   crossed: Set<number>; // メモ帳で消した招待客
   crossedTreasures: Set<number>; // メモ帳で消した品
   earlyAccused: EarlyAccused[];
+  tipRound: number; // メモを渡したラウンド
   error: string | null;
 }
 
@@ -83,6 +84,7 @@ const state: State = {
   crossed: new Set(),
   crossedTreasures: new Set(),
   earlyAccused: [],
+  tipRound: 0,
   error: null,
 };
 
@@ -161,6 +163,7 @@ function onServer(msg: ServerMsg) {
         state.clues = [];
         state.crossed = new Set();
         state.crossedTreasures = new Set();
+        state.tipRound = 0;
         state.finale = null;
         state.roundResult = null;
       }
@@ -184,11 +187,15 @@ function onServer(msg: ServerMsg) {
     case "roundResult":
       state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, event: msg.event };
       for (const c of msg.event ? [msg.clue, msg.event] : [msg.clue])
-        if (!state.clues.some((x) => x.round === c.round)) state.clues.push(c);
+        if (!state.clues.some((x) => x.round === c.round && x.kind === c.kind)) state.clues.push(c);
       break;
     case "clues":
       state.clues = msg.clues;
       break;
+    case "tipSent":
+      state.tipRound = msg.round;
+      document.querySelector(".tip-box")?.replaceWith(el(`<p class="tip-done">メモを渡しました。</p>`));
+      return;
     case "chatter":
       showChatter(msg.name, msg.text);
       return;
@@ -512,7 +519,7 @@ function renderNotebook() {
     const ts = c.clearsTreasure ?? [];
     if (gs.length + ts.length > 0) {
       const done = gs.every((id) => state.crossed.has(id)) && ts.every((id) => state.crossedTreasures.has(id));
-      const btn = el(`<button class="apply ${done ? "done" : ""}">${done ? "手帳に反映ずみ" : c.kind === "rumor" ? "うわさを信じて消す" : "この手がかりで消す"}</button>`);
+      const btn = el(`<button class="apply ${done ? "done" : ""}">${done ? "手帳に反映ずみ" : c.kind === "rumor" ? "うわさを信じて消す" : c.kind === "tip" ? "メモを信じて消す" : "この手がかりで消す"}</button>`);
       btn.addEventListener("click", () => {
         gs.forEach((id) => state.crossed.add(id));
         ts.forEach((id) => state.crossedTreasures.add(id));
@@ -851,6 +858,7 @@ function roundResultScreen(): HTMLElement {
   </div>`);
   root.append(readyBarEl());
   root.append(earlyAccuseEl(r.round));
+  root.append(tipBoxEl(r.round));
   return root;
 }
 
@@ -858,6 +866,52 @@ function accuseWaitingText(): string {
   const waiting = state.players.filter((p) => p.connected && !state.accusedIds.includes(p.id)).map((p) => p.name);
   if (state.solo) return state.myId && state.accusedIds.includes(state.myId) ? "ライバルの告発を待っています" : "";
   return waiting.length ? `告発を待っています: ${waiting.join("、")}` : "全員の告発がそろいました";
+}
+
+/** 捜査結果の画面に置く「メモを渡す」(本当でも嘘でもよい) */
+function tipBoxEl(round: number): HTMLElement {
+  const total = state.phase.kind === "roundResult" ? state.phase.totalRounds : 4;
+  const others = state.players.filter((p) => p.id !== state.myId && !p.cpu && p.connected);
+  if (round >= total || others.length === 0) return el(`<span></span>`);
+  if (state.tipRound === round) return el(`<p class="tip-done">メモを渡しました。</p>`);
+  let to: string | null = others.length === 1 ? others[0].id : null;
+  let guestId: number | null = null;
+  const box = el(`<div class="tip-box">
+    <h4>ほかの探偵にメモを渡す <small class="muted">「○○は怪盗ではない」と伝えます。本当でも嘘でもかまいません</small></h4>
+    <div class="tip-to">${others.map((p) => `<button class="chip ${p.id === to ? "selected" : ""}" data-id="${esc(p.id)}">${esc(p.name)}へ</button>`).join("")}</div>
+    <div class="tip-guests">${state.guests.map((g) => `<button class="chip" data-g="${g.id}">${guestFace(g, 24)}${esc(g.name)}</button>`).join("")}</div>
+    <button class="tip-send" disabled>メモを渡す</button>
+  </div>`);
+  const send = box.querySelector<HTMLButtonElement>(".tip-send")!;
+  const refresh = () => {
+    send.disabled = to === null || guestId === null;
+    if (to !== null && guestId !== null) {
+      const g = state.guests.find((x) => x.id === guestId)!;
+      send.textContent = `「${g.name}は怪盗ではない」と渡す`;
+    }
+  };
+  box.querySelectorAll<HTMLButtonElement>(".tip-to .chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      box.querySelectorAll(".tip-to .chip").forEach((x) => x.classList.remove("selected"));
+      b.classList.add("selected");
+      to = b.dataset.id!;
+      refresh();
+    }),
+  );
+  box.querySelectorAll<HTMLButtonElement>(".tip-guests .chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      box.querySelectorAll(".tip-guests .chip").forEach((x) => x.classList.remove("selected"));
+      b.classList.add("selected");
+      guestId = Number(b.dataset.g);
+      refresh();
+    }),
+  );
+  send.addEventListener("click", () => {
+    if (to === null || guestId === null) return;
+    state.conn?.send({ t: "tip", to, guestId });
+    send.disabled = true;
+  });
+  return box;
 }
 
 /** 捜査結果の画面に置く「今すぐ告発する」 */

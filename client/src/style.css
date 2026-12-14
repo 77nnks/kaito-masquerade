@@ -581,3 +581,13 @@ b.gold { color: var(--gold-hi); }
 .name-row .dice { flex: none; width: 42px; padding: 0; font-size: 1.3em; clip-path: none; border-radius: 6px; }
 .dice.roll { animation: dice-roll 0.45s ease-out; }
 @keyframes dice-roll { from { transform: rotate(-360deg) scale(0.7); } to { transform: none; } }
+/* メモを渡す */
+.tip-box { margin-top: 16px; padding: 12px 14px; border: 1px solid rgba(217, 180, 90, 0.35); background: rgba(20, 13, 28, 0.75); }
+.tip-box h4 { margin: 0 0 8px; color: var(--gold); }
+.tip-box h4 small { font-weight: 400; margin-left: 8px; }
+.tip-to, .tip-guests { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tip-box .chip { padding: 3px 10px 3px 4px; font-size: 0.85em; clip-path: none; border-radius: 16px; display: inline-flex; align-items: center; gap: 4px; }
+.tip-to .chip { padding-left: 10px; }
+.tip-box .chip.selected { color: var(--gold-hi); }
+.tip-done { text-align: center; color: var(--muted); margin-top: 10px; }
+.clue-tip .tag { background: #2f6b5a; }

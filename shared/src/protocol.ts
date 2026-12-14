@@ -20,7 +20,7 @@ export interface Treasure {
   name: string;
 }
 
-export type ClueKind = "decisive" | "witness" | "rumor" | "notice" | "event";
+export type ClueKind = "decisive" | "witness" | "rumor" | "notice" | "event" | "tip";
 
 export interface Clue {
   kind: ClueKind;
@@ -312,6 +312,7 @@ export type ServerMsg =
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
   | { t: "chatter"; name: string; text: string } // CPUライバルのつぶやき
+  | { t: "tipSent"; round: number } // メモを渡せた(1ラウンドに1回)
   | { t: "error"; message: string };
 
 // --- クライアント → サーバー ---
@@ -322,6 +323,7 @@ export type ClientMsg =
   | { t: "settings"; difficulty: Difficulty } // 部屋主が難しさを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
+  | { t: "tip"; to: string; guestId: number } // 捜査結果の画面で、ほかの探偵に「○○は怪盗ではない」とメモを渡す(嘘でもよい)
   | { t: "accuse"; guestId: number; treasureId: number } // 告発の時間、または捜査結果の画面(早期告発)で送る
   | { t: "rematch" };
 
@@ -360,4 +362,5 @@ export const CLUE_LABEL: Record<ClueKind, string> = {
   rumor: "うわさ話",
   notice: "予告状",
   event: "幕間の出来事",
+  tip: "メモ",
 };

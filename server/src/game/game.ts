@@ -110,6 +110,8 @@ export class Game {
   private accusations = new Map<string, { guestId: number; treasureId: number }>();
   /** 早期告発(捜査結果の画面で、最後を待たずに告発したもの) */
   private early = new Map<string, { guestId: number; treasureId: number; round: number }>();
+  /** そのラウンドにメモを渡したか(プレイヤーID → ラウンド) */
+  private tipsSent = new Map<string, number>();
   private lastFinale: FinaleResult | null = null;
   private cancelTimer: (() => void) | null = null;
   private pendingNext: (() => void) | null = null;
@@ -241,6 +243,9 @@ export class Game {
       case "answer":
         this.onAnswer(p, msg.round, msg.answer, msg.elapsedMs);
         break;
+      case "tip":
+        this.sendTip(p, msg.to, msg.guestId);
+        break;
       case "accuse":
         if (!this.caseFile) return;
         if (!this.caseFile.guests.some((g) => g.id === msg.guestId)) return;
@@ -292,6 +297,7 @@ export class Game {
     this.lastFinale = null;
     this.accusations.clear();
     this.early.clear();
+    this.tipsSent.clear();
     const notice = makeNotice(this.io.rng, this.caseFile);
     for (const p of this.players.values()) {
       p.clues = [notice];
@@ -437,7 +443,38 @@ export class Game {
           return;
         }
         this.chatter(cpu, roundLine(this.io.rng, r.clueKind, left));
+        // ときどき人間の誰かにメモを渡す。3割は嘘(まだ疑っている相手を「怪盗ではない」と言う)
+        const humans = [...this.players.values()].filter((p) => !p.cpu && p.connected);
+        if (humans.length > 0 && round < this.rounds.length && this.io.rng() < 0.5) {
+          const cleared = c.guests.filter((g) => cpu.knowledge.eliminatedGuests.has(g.id));
+          const lie = cleared.length === 0 || this.io.rng() < 0.3;
+          const pool = lie ? left : cleared;
+          const to = humans[Math.floor(this.io.rng() * humans.length)];
+          this.afterCpu(1200 + Math.round(this.io.rng() * 2000), () => {
+            if (this.phase.kind === "roundResult") this.sendTip(cpu, to.id, pool[Math.floor(this.io.rng() * pool.length)].id);
+          });
+        }
       });
+    }
+  }
+
+  /** メモを渡す。中身が本当かどうかはサーバーも確かめない(嘘をついてよい) */
+  private sendTip(from: Player, to: string, guestId: number) {
+    const c = this.caseFile;
+    const target = this.players.get(to);
+    if (!c || this.phase.kind !== "roundResult" || this.phase.round >= this.phase.totalRounds) return;
+    if (!target || target.id === from.id) return;
+    const guest = c.guests.find((g) => g.id === guestId);
+    if (!guest) return;
+    const round = this.phase.round;
+    if (this.tipsSent.get(from.id) === round) return;
+    this.tipsSent.set(from.id, round);
+    const clue: Clue = { kind: "tip", round, text: `${from.name}からのメモ「${guest.name}は怪盗ではない」`, clears: [guestId] };
+    target.clues.push(clue);
+    if (!from.cpu) this.send(from.id, { t: "tipSent", round });
+    if (!target.cpu && target.connected) {
+      this.send(target.id, { t: "clues", clues: target.clues });
+      this.send(target.id, { t: "chatter", name: from.name, text: "あなたにメモを渡しました。手帳を見てください。" });
     }
   }
 
