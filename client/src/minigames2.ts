@@ -9,7 +9,7 @@ import {
   type WiringPuzzle,
 } from "../../shared/src/protocol";
 import { poweredTiles, rotateMask } from "../../server/src/game/minigames2";
-import { guestSvg } from "./art";
+import { guestSvg, withFaces } from "./art";
 import { el, esc } from "./dom";
 import type { MinigameView } from "./minigames";
 import { sfx } from "./sfx";
@@ -130,7 +130,7 @@ export function seating(root: HTMLElement, p: SeatingPuzzle, guests: Guest[], se
   const n = p.people.length;
   root.append(
     el(`<div class="mg-intro">晩餐会の席順が分からない。給仕たちの証言どおりに、招待客を<strong>左から順に</strong>席へ並べよ。</div>`),
-    el(`<div class="log-box"><h3>給仕たちの証言</h3><ul>${p.clues.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>`),
+    el(`<div class="log-box"><h3>給仕たちの証言</h3><ul>${p.clues.map((c) => `<li>${withFaces(c, guests)}</li>`).join("")}</ul></div>`),
   );
   const seats: (number | null)[] = new Array(n).fill(null);
   let picked: number | null = null;
@@ -207,13 +207,13 @@ export function seating(root: HTMLElement, p: SeatingPuzzle, guests: Guest[], se
 
 // ---------------- 時計塔の針 ----------------
 
-export function clock(root: HTMLElement, p: ClockPuzzle, send: (a: number) => void): MinigameView {
+export function clock(root: HTMLElement, p: ClockPuzzle, guests: Guest[], send: (a: number) => void): MinigameView {
   root.append(
     el(`<div class="mg-intro">証言をつないで時刻を割り出し、<strong>時計塔の針</strong>を合わせよ。文字盤をドラッグすると針が回ります。</div>`),
   );
   const wrap = el(`<div class="clock-wrap"></div>`);
-  const memo = el(`<div class="log-box clock-memo"><h3>証言の覚え書き</h3><ul>${p.statements.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-    <p class="clock-q">${esc(p.question)}</p></div>`);
+  const memo = el(`<div class="log-box clock-memo"><h3>証言の覚え書き</h3><ul>${p.statements.map((s) => `<li>${withFaces(s, guests)}</li>`).join("")}</ul>
+    <p class="clock-q">${withFaces(p.question, guests)}</p></div>`);
   let minutes = 0; // 12時ちょうどから
   let done = false;
   const ticks = Array.from({ length: 60 }, (_, i) => {

@@ -482,3 +482,33 @@ button.jig-slot { padding: 0; clip-path: none; border-radius: 0; background: rgb
 button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: none; border: 1px solid var(--gold-lo); overflow: hidden; }
 .piece { transition: transform 0.15s ease-out; line-height: 0; }
 .jig-actions { display: flex; gap: 10px; }
+
+/* 文章の中の招待客(顔の絵+名前) */
+.who { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; vertical-align: middle; }
+.who b { font-weight: 700; color: var(--gold-hi); }
+.guest-face { border-radius: 50%; background: radial-gradient(circle at 50% 45%, rgba(246, 220, 140, 0.28), rgba(31, 18, 41, 0.9) 70%); border: 1px solid var(--gold-lo); flex: none; }
+.speaker .who b { color: inherit; }
+
+/* 探偵手帳の招待客ボタンは大きさをそろえる */
+.nb-guest { height: 58px; overflow: hidden; }
+.nb-guest > span { min-width: 0; overflow: hidden; line-height: 1.25; }
+.nb-guest > span, .nb-guest small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.log-box .who b { color: #6a1630; }
+
+/* 特徴の札 */
+.traits { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: 2px; font-style: normal; }
+.traits i { font-style: normal; font-size: 0.72rem; line-height: 1; padding: 2px 4px; border-radius: 3px; border: 1px solid #ffffff22; background: #ffffff10; color: var(--text); white-space: nowrap; }
+.traits .t-mask { background: var(--c); color: #120a16; font-weight: 700; border-color: #00000055; }
+.traits .t-glove.white { background: #f2efe6; color: #2a2230; }
+.traits .t-glove.black { background: #15121c; color: #cfc8de; border-color: #7a7390; }
+.traits .t-scent.rose { background: #e86a8a33; color: #ffb3c4; border-color: #e86a8a88; }
+.traits .t-scent.jasmine { background: #f4f1d033; color: #fbf6c8; border-color: #f4f1d088; }
+.traits .t-scent.none { color: var(--muted); }
+.nb-guest { height: 60px; }
+.nb-guest > span { display: flex; flex-direction: column; min-width: 0; }
+.nb-name { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95em; }
+.nb-guest .traits i { font-size: 0.62rem; padding: 1px 3px; }
+.accuse-guest .traits { justify-content: center; margin-top: 4px; }
+.nb-guest { padding: 3px 4px; gap: 2px; }
+.nb-guest .traits { gap: 1px; }
+.nb-guest .traits i { padding: 1px 2px; letter-spacing: -0.05em; }

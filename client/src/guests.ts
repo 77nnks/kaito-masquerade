@@ -2,6 +2,7 @@
 // 推理に使う特徴(仮面の色・背の高さ・手袋・香水)だけは必ず見える位置に描く。
 import type { Guest } from "../../shared/src/protocol";
 import { imageUrl } from "./assets";
+import { esc } from "./dom";
 
 /** 生成画像(public/assets/img/guest-<key>-<仮面>-<手袋>.webp)の名前 */
 const ART_KEY: Record<string, string> = {
@@ -226,4 +227,36 @@ export function guestSvg(g: Guest, size = 96): string {
   </g>
   ${scent}
 </svg>`;
+}
+
+/** 顔まわりだけを切り抜いた小さな絵(文章の中で名前の横に添える) */
+export function guestFace(g: Guest, size = 22): string {
+  const full = guestSvg(g, size);
+  const scale = g.height === "tall" ? 1 : 0.82;
+  const top = 160 - 160 * scale;
+  const s = 46 * scale;
+  return full
+    .replace('class="guest-svg"', 'class="guest-svg guest-face"')
+    .replace('viewBox="0 0 100 160"', `viewBox="${50 - s / 2} ${top} ${s} ${s}"`)
+    .replace(`height="${size * 1.6}"`, `height="${size}"`);
+}
+
+/** 文章を HTML にし、招待客の名前が出てきたら顔の絵を添える */
+export function withFaces(text: string, guests: Guest[], size = 22): string {
+  // 「紅薔薇の伯爵夫人」は文中で「伯爵夫人」とだけ書かれることもあるので、「の」の後ろも別名にする(重ならないときだけ)
+  const alias = new Map<string, Guest>();
+  for (const g of guests) alias.set(g.name, g);
+  const tails = guests.map((g) => [g.name.split("の").slice(1).join("の"), g] as const).filter(([t]) => t.length >= 2);
+  for (const [t, g] of tails) if (tails.filter(([u]) => u === t).length === 1 && !alias.has(t)) alias.set(t, g);
+  const names = [...alias.keys()].sort((a, b) => b.length - a.length);
+  if (names.length === 0) return esc(text);
+  const re = new RegExp(names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+  let out = "";
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const g = alias.get(m[0])!;
+    out += esc(text.slice(last, m.index)) + `<span class="who">${guestFace(g, size)}<b>${esc(m[0])}</b></span>`;
+    last = m.index! + m[0].length;
+  }
+  return out + esc(text.slice(last));
 }

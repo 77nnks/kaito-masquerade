@@ -20,7 +20,7 @@ import {
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
-import { guestSvg, titleArtSvg, treasureSvg } from "./art";
+import { MASK_COLOR, guestSvg, titleArtSvg, treasureSvg } from "./art";
 import { type Room, roomBg } from "./rooms";
 import { loadAssets } from "./assets";
 import { type Track, isBgmOn, playTrack, setBgm } from "./music";
@@ -485,7 +485,7 @@ function renderNotebook() {
   const grid = nb.querySelector(".nb-guests")!;
   for (const g of state.guests) {
     const b = el(`<button class="nb-guest ${state.crossed.has(g.id) ? "crossed" : ""}" title="${esc(traitText(g))}">
-      ${guestSvg(g, 34)}<span>${esc(g.name)}<small>${shortTraits(g)}</small></span></button>`);
+      ${guestSvg(g, 34)}<span><b class="nb-name">${esc(g.name)}</b>${shortTraits(g)}</span></button>`);
     b.addEventListener("click", () => {
       if (state.crossed.has(g.id)) state.crossed.delete(g.id);
       else state.crossed.add(g.id);
@@ -495,9 +495,10 @@ function renderNotebook() {
   }
 }
 
+/** 特徴を小さな札で並べる(仮面の色・背・手袋・香水) */
 function shortTraits(g: Guest): string {
-  const perfume = { rose: "薔薇", jasmine: "ジャスミン", none: "香水なし" }[g.perfume];
-  return `${MASK_LABEL[g.mask]}・${g.height === "tall" ? "高" : "低"}・${g.gloves === "white" ? "白手袋" : "黒手袋"}・${perfume}`;
+  const scent = { rose: ["バラ", "rose"], jasmine: ["ジャ", "jasmine"], none: ["－", "none"] }[g.perfume];
+  return `<span class="traits" title="${esc(traitText(g))}"><i class="t-mask" style="--c:${MASK_COLOR[g.mask]}">${MASK_LABEL[g.mask]}</i><i class="t-h">${g.height === "tall" ? "高" : "低"}</i><i class="t-glove ${g.gloves}">手</i><i class="t-scent ${scent[1]}">${scent[0]}</i></span>`;
 }
 
 function traitText(g: Guest): string {
@@ -799,7 +800,7 @@ function accusationScreen(): HTMLElement {
   const refresh = () => (btn.disabled = guestId === null || treasureId === null || btn.dataset.sent === "1");
   const gWrap = root.querySelector(".accuse-guests")!;
   for (const g of state.guests) {
-    const b = el(`<button class="accuse-guest ${state.crossed.has(g.id) ? "crossed" : ""}">${guestSvg(g, 60)}<span>${esc(g.name)}</span><small class="muted">${shortTraits(g)}</small></button>`);
+    const b = el(`<button class="accuse-guest ${state.crossed.has(g.id) ? "crossed" : ""}">${guestSvg(g, 60)}<span>${esc(g.name)}</span>${shortTraits(g)}</button>`);
     b.addEventListener("click", () => {
       gWrap.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
       b.classList.add("selected");

@@ -11,7 +11,7 @@ import {
   type ShoeKind,
   type TestimonyPuzzle,
 } from "../../shared/src/protocol";
-import { fingerprintSvg, guestSvg } from "./art";
+import { fingerprintSvg, guestSvg, withFaces } from "./art";
 import { el, esc } from "./dom";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
@@ -27,7 +27,7 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
   const send = (a: number | string) => submit(a, Math.round(performance.now() - started));
   switch (puzzle.kind) {
     case "testimony":
-      return testimony(root, puzzle, send);
+      return testimony(root, puzzle, guests, send);
     case "fingerprint":
       return fingerprint(root, puzzle, send);
     case "cipher":
@@ -43,7 +43,7 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
     case "seating":
       return seating(root, puzzle, guests, send);
     case "clock":
-      return clock(root, puzzle, send);
+      return clock(root, puzzle, guests, send);
     case "password":
       return password(root, puzzle, send);
     case "spotdiff":
@@ -72,16 +72,16 @@ function statusLine(root: HTMLElement) {
   };
 }
 
-function testimony(root: HTMLElement, p: TestimonyPuzzle, send: (a: number) => void): MinigameView {
+function testimony(root: HTMLElement, p: TestimonyPuzzle, guests: Guest[], send: (a: number) => void): MinigameView {
   root.append(
     el(`<div class="mg-intro">執事の記録はすべて正しい。記録と<strong>食い違う証言</strong>をひとつ選べ。</div>`),
-    el(`<div class="log-box"><h3>執事の記録</h3><ul>${p.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`),
+    el(`<div class="log-box"><h3>執事の記録</h3><ul>${p.log.map((l) => `<li>${withFaces(l, guests)}</li>`).join("")}</ul></div>`),
   );
   const list = el(`<div class="statements"></div>`);
   let last: HTMLElement | null = null;
   let done = false;
   p.statements.forEach((s, i) => {
-    const b = el(`<button class="statement"><span class="speaker">${esc(s.speaker)}</span>「${esc(s.text)}」</button>`);
+    const b = el(`<button class="statement"><span class="speaker">${withFaces(s.speaker, guests, 30)}</span>「${withFaces(s.text, guests)}」</button>`);
     b.addEventListener("click", () => {
       if (done || b.classList.contains("ruled-out")) return;
       last = b;
@@ -202,8 +202,8 @@ function camera(root: HTMLElement, p: CameraPuzzle, guests: Guest[], send: (a: s
 
   const form = el(`<form class="camera-form" hidden>${p.questions
     .map(
-      (q, qi) => `<fieldset><legend>Q${qi + 1}. ${esc(q.text)}</legend>${q.options
-        .map((o, oi) => `<label class="choice"><input type="radio" name="q${qi}" value="${oi}"/>${esc(o)}</label>`)
+      (q, qi) => `<fieldset><legend>Q${qi + 1}. ${withFaces(q.text, guests)}</legend>${q.options
+        .map((o, oi) => `<label class="choice"><input type="radio" name="q${qi}" value="${oi}"/>${withFaces(o, guests, 26)}</label>`)
         .join("")}</fieldset>`,
     )
     .join("")}<button type="submit" class="primary">これで答える</button></form>`) as HTMLFormElement;

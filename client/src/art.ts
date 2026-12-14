@@ -2,7 +2,7 @@
 import type { FingerprintParams } from "../../shared/src/protocol";
 import { imageUrl } from "./assets";
 
-export { MASK_COLOR, guestSvg } from "./guests";
+export { MASK_COLOR, guestFace, guestSvg, withFaces } from "./guests";
 
 /** 指紋。パラメータが同じなら必ず同じ絵になる */
 export function fingerprintSvg(fp: FingerprintParams, size = 140): string {
