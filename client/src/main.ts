@@ -218,9 +218,14 @@ function render() {
       el(`<div class="layout"><main class="stage"></main><aside class="notebook"></aside></div>`),
     );
     const stage = app.querySelector<HTMLElement>(".stage")!;
-    mountStage(stage);
-    stage.firstElementChild?.classList.add("screen-in");
-    phaseBanner();
+    try {
+      mountStage(stage);
+      stage.firstElementChild?.classList.add("screen-in");
+      phaseBanner();
+    } catch (e) {
+      // 画面の組み立てに失敗しても、上の帯と手帳は出し、原因を画面に残す
+      showError(e);
+    }
   } else if (!inRoom) {
     return;
   } else {
@@ -229,6 +234,25 @@ function render() {
   renderTopbar();
   renderNotebook();
 }
+
+// ---------------- エラー表示 ----------------
+
+/** 思わぬエラーを画面の下に出す(配布版では開発ツールが開けないため) */
+function showError(e: unknown) {
+  const err = e instanceof Error ? e : new Error(String(e));
+  console.error(err);
+  let box = document.querySelector<HTMLElement>(".error-toast");
+  if (!box) {
+    box = el(`<div class="error-toast"></div>`);
+    document.body.append(box);
+  }
+  const where = state.phase.kind + ("round" in state.phase ? state.phase.round : "");
+  box.textContent = `エラー(${where}): ${err.message} ${(err.stack ?? "").split("\n").slice(1, 3).join(" / ")}`;
+  box.hidden = false;
+  setTimeout(() => box && (box.hidden = true), 20000);
+}
+window.addEventListener("error", (ev) => showError(ev.error ?? ev.message));
+window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
 
 // ---------------- 演出 ----------------
 
