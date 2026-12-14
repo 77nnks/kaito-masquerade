@@ -19,8 +19,10 @@ export async function run() {
       await A.waitForSelector(".mg-area .mg-intro", { timeout: 40000 });
       const title = (await A.textContent(".mg-title")).trim();
       await solve(A, "A", (n) => shot(A, `r${r}-${n}`));
+      // 時間切れでも結果画面に進むので、正解の表示が出たことを確かめる
+      const ok = await A.waitForSelector(".mg-status.solved", { timeout: 15000 }).then(() => true, () => false);
+      check(ok, `ラウンド${r}「${title}」を解いた`);
       await A.waitForSelector(".round-result", { timeout: 100000 });
-      check(true, `ラウンド${r}「${title}」を解いた`);
       await shot(A, `02-result${r}`);
       await A.click(".ready-btn");
     }

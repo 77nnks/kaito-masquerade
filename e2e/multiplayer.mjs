@@ -27,9 +27,12 @@ export async function run() {
       await A.waitForSelector(".mg-title", { timeout: 40000 });
       const title = (await A.textContent(".mg-title")).trim();
       await solve(A, "A", (n) => shot(A, `r${r}-${n}`));
+      const okA = await A.waitForSelector(".mg-status.solved", { timeout: 15000 }).then(() => true, () => false);
+      check(okA, `ラウンド${r}「${title}」をAが解いた`);
       await solve(B, "B");
-      await A.waitForSelector(".round-result", { timeout: 30000 });
-      check(true, `ラウンド${r}「${title}」を2人とも解いた`);
+      // 2人とも正解するとすぐ結果に進む(時間切れの90秒より十分早い)
+      await A.waitForSelector(".round-result", { timeout: 20000 });
+      check(true, `ラウンド${r}をBも解いて結果に進んだ`);
       await shot(A, `03-result${r}`);
       await A.click(".ready-btn"); await B.click(".ready-btn");
     }
