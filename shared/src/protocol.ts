@@ -20,7 +20,7 @@ export interface Treasure {
   name: string;
 }
 
-export type ClueKind = "decisive" | "witness" | "rumor" | "notice";
+export type ClueKind = "decisive" | "witness" | "rumor" | "notice" | "event";
 
 export interface Clue {
   kind: ClueKind;
@@ -299,7 +299,7 @@ export type ServerMsg =
   | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
-  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue }
+  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } // event: 全員に同じ幕間の出来事
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
   | { t: "chatter"; name: string; text: string } // CPUライバルのつぶやき
@@ -350,4 +350,5 @@ export const CLUE_LABEL: Record<ClueKind, string> = {
   witness: "目撃証言",
   rumor: "うわさ話",
   notice: "予告状",
+  event: "幕間の出来事",
 };

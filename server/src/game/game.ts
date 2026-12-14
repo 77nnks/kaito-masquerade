@@ -14,7 +14,7 @@ import type {
 } from "../../../shared/src/protocol";
 import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
 import { accuseLine, roundLine, solvedLine } from "./chatter";
-import { type CaseFile, type Knowledge, generateCase, makeClue, makeNotice, newKnowledge } from "./case";
+import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
@@ -97,6 +97,8 @@ interface Submission {
   timeMs: number;
   penaltyMs: number;
 }
+
+const EVENT_AFTER_ROUND = 2;
 
 export class Game {
   private players = new Map<string, Player>();
@@ -385,10 +387,16 @@ export class Game {
       return { playerId: p.id, name: p.name, solved: sub.solved, timeMs: sub.timeMs, points, clueKind: kind };
     });
 
+    // 試合のなかほど(2ラウンド目の後)に、全員へ同じ幕間の出来事
+    const event = round === EVENT_AFTER_ROUND ? makeEventClue(this.io.rng, this.caseFile, round) : undefined;
     for (const r of ranking) {
       const p = this.players.get(r.playerId)!;
       const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round);
       p.clues.push(clue);
+      if (event) {
+        p.clues.push(event);
+        event.clears?.forEach((id) => p.knowledge.eliminatedGuests.add(id));
+      }
       if (p.connected)
         this.send(p.id, {
           t: "roundResult",
@@ -396,6 +404,7 @@ export class Game {
           // Infinity は JSON にできないので -1 にする
           ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
           clue,
+          ...(event ? { event } : {}),
         });
     }
 

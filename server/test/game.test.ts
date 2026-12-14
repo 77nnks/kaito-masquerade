@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
-import { generateCase, makeClue, makeNotice, newKnowledge } from "../src/game/case";
+import { generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "../src/game/case";
 import {
   _permutations,
   _seatHolds,
@@ -82,6 +82,18 @@ describe("事件の生成", () => {
       expect(n.clearsTreasure).toHaveLength(1);
       expect(n.clearsTreasure).not.toContain(c.treasureId);
       expect(n.text).toContain("ただし、");
+    }
+  });
+
+  it("幕間の出来事は犯人以外の1～2人を消す", () => {
+    for (let s = 0; s < 200; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const e = makeEventClue(rng, c, 2);
+      expect(e.clears!.length).toBeGreaterThanOrEqual(1);
+      expect(e.clears!.length).toBeLessThanOrEqual(2);
+      expect(e.clears).not.toContain(c.culpritId);
+      expect(e.round).toBe(2.5);
     }
   });
 

@@ -559,3 +559,9 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 .chatter b:first-child { display: block; color: var(--gold); font-size: 0.8em; margin-bottom: 2px; }
 .chatter.out { opacity: 0; }
 @keyframes chat-in { from { opacity: 0; transform: translateY(10px); } }
+/* 幕間の出来事: 明かりが一瞬消える */
+.clue-event .tag { background: #3d2a5c; }
+.clue-card.clue-event { margin-top: 12px; animation: blackout 1.6s ease-out; }
+@keyframes blackout { 0% { filter: brightness(0); } 25% { filter: brightness(0); } 32% { filter: brightness(1.4); } 40% { filter: brightness(0.2); } 55%, 100% { filter: none; } }
+.clue-card .who b { color: #6a1630; }
+.clue-event .tag { color: #f6e9c8; }

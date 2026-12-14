@@ -179,3 +179,18 @@ export function makeNotice(rng: Rng, c: CaseFile): Clue {
     clearsTreasure: [t.id],
   };
 }
+
+// 幕間の出来事: 試合の途中で全員に同じ「本当の」手がかりを出す。消えるのは1～2人
+const EVENT_TEXTS: ((names: string) => string)[] = [
+  (n) => `明かりが一瞬消えた。そのあいだも${n}は燭台の灯りの中にいた(怪盗ではない)`,
+  (n) => `どこかで悲鳴が上がった。そのとき${n}は大広間で給仕と話していた(怪盗ではない)`,
+  (n) => `楽団の演奏が突然止まった。${n}は最前列で拍手をしていた(怪盗ではない)`,
+  (n) => `窓ガラスの割れる音がした。${n}は食堂で乾杯の最中だった(怪盗ではない)`,
+];
+
+export function makeEventClue(rng: Rng, c: CaseFile, round: number): Clue {
+  const innocents = shuffle(rng, c.guests.filter((g) => g.id !== c.culpritId));
+  const gs = innocents.slice(0, rng() < 0.5 ? 1 : 2);
+  const names = gs.map((g) => g.name).join("と");
+  return { kind: "event", round: round + 0.5, text: pick(rng, EVENT_TEXTS)(names), clears: gs.map((g) => g.id) };
+}

@@ -49,7 +49,7 @@ interface State {
   difficulty: Difficulty;
   clockOffset: number; // サーバー時刻 - 手元の時刻
   puzzle: { round: number; puzzle: Puzzle } | null;
-  roundResult: { round: number; ranking: RoundRanking[]; clue: Clue } | null;
+  roundResult: { round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } | null;
   clues: Clue[];
   finale: FinaleResult | null;
   crossed: Set<number>; // メモ帳で消した招待客
@@ -176,8 +176,9 @@ function onServer(msg: ServerMsg) {
       answerEffect(msg.correct);
       return;
     case "roundResult":
-      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue };
-      if (!state.clues.some((c) => c.round === msg.clue.round)) state.clues.push(msg.clue);
+      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, event: msg.event };
+      for (const c of msg.event ? [msg.clue, msg.event] : [msg.clue])
+        if (!state.clues.some((x) => x.round === c.round)) state.clues.push(c);
       break;
     case "clues":
       state.clues = msg.clues;
@@ -829,6 +830,7 @@ function roundResultScreen(): HTMLElement {
     <table class="ranking"><thead><tr><th>順位</th><th>探偵</th><th>タイム</th><th>点</th><th>手がかり</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${withFaces(r.clue.text, state.guests, 26)}</p>
     ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります</p>` : ""}</div>
+    ${r.event ? `<div class="clue-card clue-event"><div class="tag">幕間の出来事(全員が見ています)</div><p>${withFaces(r.event.text, state.guests, 26)}</p></div>` : ""}
     <p class="muted small">${state.solo ? "" : "手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。"}右の探偵手帳の「この手がかりで消す」で、候補をまとめて消せます。</p>
   </div>`);
   root.append(readyBarEl());
