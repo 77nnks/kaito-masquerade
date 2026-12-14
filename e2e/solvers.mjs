@@ -1,0 +1,213 @@
+// ミニゲームの自動解答(画面に見えている情報だけを使う)。e2e の各シナリオから使う。
+/* eslint-disable */
+async function solveNew(p, solved) {
+  if (await p.$(".wiring")) {
+    const rots = await p.evaluate(() => {
+      const board = document.querySelector(".wiring");
+      const cols = Number(board.dataset.cols), rows = Number(board.dataset.rows);
+      const tiles = [...board.querySelectorAll(".wire-tile")].map((t) => Number(t.dataset.mask));
+      const rot = (m, k) => { for (let i = 0; i < k; i++) m = ((m << 1) | (m >> 3)) & 15; return m; };
+      const res = new Array(tiles.length).fill(0);
+      const ok = (i, m) => {
+        const x = i % cols, y = Math.floor(i / cols);
+        if (y === 0 && m & 1) return false;
+        if (x === cols - 1 && m & 2) return false;
+        if (y === rows - 1 && m & 4) return false;
+        if (x === 0 && m & 8) return false;
+        if (y > 0 && !!(rot(tiles[i - cols], res[i - cols]) & 4) !== !!(m & 1)) return false;
+        if (x > 0 && !!(rot(tiles[i - 1], res[i - 1]) & 2) !== !!(m & 8)) return false;
+        return true;
+      };
+      const go = (i) => {
+        if (i === tiles.length) return true;
+        for (let k = 0; k < 4; k++) { if (ok(i, rot(tiles[i], k))) { res[i] = k; if (go(i + 1)) return true; } }
+        return false;
+      };
+      go(0);
+      return res;
+    });
+    for (let i = 0; i < rots.length; i++) for (let k = 0; k < rots[i]; k++) await p.click(`.wire-tile:nth-child(${i + 1})`);
+    return true;
+  }
+  if (await p.$(".dining")) {
+    const order = await p.evaluate(() => {
+      const names = [...document.querySelectorAll(".seat-chip span")].map((s) => s.textContent);
+      const clues = [...document.querySelectorAll(".log-box li")].map((l) => l.textContent.replace(/\s+/g, ""));
+      const n = names.length;
+      const perms = (k) => (k === 0 ? [[]] : perms(k - 1).flatMap((pp) => Array.from({ length: pp.length + 1 }, (_, i) => [...pp.slice(0, i), k - 1, ...pp.slice(i)])));
+      const idx = (nm) => names.indexOf(nm);
+      const holds = (c, o) => {
+        const pos = (nm) => o.indexOf(idx(nm));
+        let m;
+        if ((m = c.match(/^(.+)は左から(\d+)番目の席だった$/))) return pos(m[1]) === Number(m[2]) - 1;
+        if ((m = c.match(/^(.+)は端の席だった$/))) return pos(m[1]) === 0 || pos(m[1]) === n - 1;
+        if ((m = c.match(/^(.+)と(.+)は隣どうしだった$/))) return Math.abs(pos(m[1]) - pos(m[2])) === 1;
+        if ((m = c.match(/^(.+)と(.+)は隣ではなかった$/))) return Math.abs(pos(m[1]) - pos(m[2])) !== 1;
+        if ((m = c.match(/^(.+)のすぐ右隣は(.+)だった$/))) return pos(m[2]) === pos(m[1]) + 1;
+        if ((m = c.match(/^(.+)は(.+)より左に座っていた$/))) return pos(m[1]) < pos(m[2]);
+        if ((m = c.match(/^(.+)と(.+)の間には、ちょうど1人座っていた$/))) return Math.abs(pos(m[1]) - pos(m[2])) === 2;
+        throw new Error("unknown clue " + c);
+      };
+      const sol = perms(n).find((o) => clues.every((c) => holds(c, o)));
+      return sol.map((i) => names[i]);
+    });
+    for (let s = 0; s < order.length; s++) {
+      await p.click(`.seat-chip:has-text("${order[s]}")`);
+      await p.click(`.seat:nth-child(${s + 1})`);
+    }
+    await p.click(".mg-area button.primary");
+    return true;
+  }
+  if (await p.$(".clock-face")) {
+    const ans = await p.evaluate(() => {
+      const st = [...document.querySelectorAll(".clock-memo li")].map((l) => l.textContent.replace(/\s+/g, ""));
+      const q = document.querySelector(".clock-q").textContent.replace(/\s+/g, "").replace(/時刻に、時計の針を合わせよ$/, "");
+      const toMin = (t) => { const m = t.match(/(\d+)時間(?:(\d+)分)?|(\d+)分/); return m[1] ? Number(m[1]) * 60 + Number(m[2] ?? 0) : Number(m[3]); };
+      const bl = st.find((t) => t.includes("執事の記録"));
+      const bm = bl.match(/^(.+)のは午後(\d+)時(ちょうど|(\d+)分)/);
+      const known = new Map([[bm[1], (Number(bm[2]) % 12) * 60 + (bm[4] ? Number(bm[4]) : 0)]]);
+      for (let k = 0; k < 6; k++) for (const t of st) {
+        const m = t.match(/^(.+)のは、(.+?)(\d+時間(?:\d+分)?|\d+分)(後だった|前のことだ|前だった)$/);
+        if (!m) continue;
+        const [, x, y, dur, kind] = m; const d = toMin(dur);
+        if (kind === "後だった") { if (known.has(y) && !known.has(x)) known.set(x, known.get(y) + d); }
+        else if (kind === "前のことだ") { if (known.has(y) && !known.has(x)) known.set(x, known.get(y) - d); }
+        else if (known.has(x) && !known.has(y)) known.set(y, known.get(x) + d);
+      }
+      return ((known.get(q) % 720) + 720) % 720;
+    });
+    for (let h = 0; h < Math.floor(ans / 60); h++) await p.click('.clock-buttons button[data-d="60"]');
+    for (let m = 0; m < (ans % 60) / 5; m++) await p.click('.clock-buttons button[data-d="5"]');
+    await p.click(".clock-side button.primary");
+    return true;
+  }
+  if (await p.$(".pw-main")) {
+    for (let t = 0; t < 40; t++) {
+      if (await solved()) break;
+      const guess = await p.evaluate(() => {
+        const slots = document.querySelectorAll(".pw-slot").length;
+        const colors = document.querySelectorAll(".pw-color").length;
+        const hist = [...document.querySelectorAll(".pw-log li")].map((li) => ({
+          g: [...li.querySelectorAll("svg path")].map((pa) => pa.getAttribute("fill")),
+          hit: li.querySelectorAll(".hit").length, blow: li.querySelectorAll(".blow").length,
+        }));
+        const pal = [...document.querySelectorAll(".pw-color svg path")].map((pa) => pa.getAttribute("fill"));
+        const all = [];
+        const rec = (cur) => { if (cur.length === slots) { all.push(cur); return; } for (let c = 0; c < colors; c++) if (!cur.includes(c)) rec([...cur, c]); };
+        rec([]);
+        const fb = (a, g) => { let h = 0, b = 0; g.forEach((x, i) => { if (a[i] === x) h++; else if (a.includes(x)) b++; }); return [h, b]; };
+        return all.find((code) => hist.every((h) => { const g = h.g.map((f) => pal.indexOf(f)); const [hh, bb] = fb(code, g); return hh === h.hit && bb === h.blow; }));
+      });
+      await p.click(".pw-clear");
+      for (const c of guess) await p.click(`.pw-color:nth-child(${c + 1})`);
+      await p.click(".pw-main button.primary");
+      await p.waitForTimeout(250);
+    }
+    return true;
+  }
+  if (await p.$(".spot-wrap")) {
+    const idx = await p.evaluate(() => {
+      const [a, b] = [...document.querySelectorAll(".spot-wrap .shelf")].map((s) => [...s.querySelectorAll(".shelf-slot")].map((x) => x.innerHTML));
+      return a.map((h, i) => (h !== b[i] ? i : -1)).filter((i) => i >= 0);
+    });
+    for (const i of idx) await p.click(`.spot-panel:first-child .shelf-slot[data-i="${i}"]`);
+    await p.click(".spot-actions button.primary");
+    return true;
+  }
+  if (await p.$(".missing-stage")) {
+    await p.waitForSelector(".missing-opt", { timeout: 15000 });
+    const idx = await p.evaluate(() => {
+      const left = new Set([...document.querySelectorAll(".missing-stage .shelf-slot")].map((x) => x.dataset.kind));
+      return [...document.querySelectorAll(".missing-opt")].map((o, i) => (left.has(o.dataset.kind) ? -1 : i)).filter((i) => i >= 0);
+    });
+    for (const i of idx) await p.click(`.missing-opt[data-i="${i}"]`);
+    await p.click(".missing-stage button.primary");
+    return true;
+  }
+  if (await p.$(".gem-tray")) {
+    const i = await p.evaluate(() => {
+      const k = [...document.querySelectorAll(".gem-btn")].map((b) => b.innerHTML.replace(/rotate\([^)]*\)/, ""));
+      return k.findIndex((x) => k.filter((y) => y === x).length === 1);
+    });
+    await p.click(`.gem-btn:nth-child(${i + 1})`);
+    return true;
+  }
+  if (await p.$(".jig-board")) {
+    const plan = await p.evaluate(() => {
+      const cols = getComputedStyle(document.querySelector(".jig-board")).gridTemplateColumns.split(" ").length;
+      return [...document.querySelectorAll(".jig-piece")].map((b) => {
+        const [x, y, w, h] = b.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
+        const deg = Number(/rotate\((-?\d+)deg\)/.exec(b.querySelector(".piece").style.transform)[1]);
+        return { i: Number(b.dataset.i), slot: Math.round(y / h) * cols + Math.round(x / w), turns: ((4 - (deg / 90) % 4) % 4) };
+      });
+    });
+    for (const pc of plan) {
+      await p.click(`.jig-piece[data-i="${pc.i}"]`);
+      for (let r = 0; r < pc.turns; r++) await p.click(".jig-actions button:not(.primary)");
+      await p.click(`.jig-slot:nth-child(${pc.slot + 1})`);
+    }
+    await p.click(".jig-actions button.primary");
+    return true;
+  }
+  return false;
+}
+
+/** 今のミニゲームを解く。shot(名前) を渡すと途中の画面を保存する。 */
+export async function solve(p, name, shot = async () => {}) {
+  await p.waitForSelector(".mg-area .mg-intro", { timeout: 40000 });
+  await p.waitForTimeout(300);
+  const solved = async () => (await p.$(".mg-status.solved")) || !(await p.$(".mg-area"));
+  if (await solveNew(p, solved)) return;
+  if (await p.$(".statement")) {
+    const n = (await p.$$(".statement")).length;
+    for (let i = 0; i < n; i++) {
+      await p.click(`.statement:nth-child(${i + 1})`);
+      await p.waitForTimeout(250);
+      if (await solved()) break;
+    }
+  } else if (await p.$(".fp-card")) {
+    const target = await p.$eval(".fp-target svg", s => s.innerHTML);
+    const cards = await p.$$eval(".fp-card svg", ss => ss.map(s => s.innerHTML));
+    await p.click(`.fp-card:nth-child(${cards.indexOf(target) + 1})`);
+  } else if (await p.$(".cipher-input")) {
+    const word = await p.evaluate(() => {
+      const m = new Map([...document.querySelectorAll(".cipher-table .cell")].map(c => [c.querySelector(".sym").textContent, c.querySelector(".ltr").textContent]));
+      return [...document.querySelectorAll(".cipher-text span")].map(s => m.get(s.textContent)).join("");
+    });
+    await p.fill(".cipher-input", word); await p.press(".cipher-input", "Enter");
+  } else if (await p.$(".cctv")) {
+    if (name === "A") await shot("cam-scene");
+    await p.waitForSelector(".camera-form:not([hidden])", { timeout: 15000 });
+    if (name === "A") await shot("cam-questions");
+    const nq = (await p.$$(".camera-form fieldset")).length;
+    for (let c = 0; c < 4 ** nq; c++) {
+      for (let q = 0; q < nq; q++) await p.click(`fieldset:nth-of-type(${q + 1}) label:nth-of-type(${(Math.floor(c / 4 ** q) % 4) + 1}) input`);
+      await p.click(".camera-form button");
+      await p.waitForTimeout(150);
+      if (await solved()) break;
+    }
+  } else if (await p.$(".safe")) {
+    for (let step = 0; step < 3; step++) {
+      let best = -1, bestPos = 0;
+      for (let k = 0; k < 40; k++) {
+        const w = await p.$eval(".gauge-bar", b => parseFloat(b.style.width));
+        const pos = Number(await p.textContent(".safe-num"));
+        if (w > best) { best = w; bestPos = pos; }
+        await p.keyboard.press("ArrowRight");
+      }
+      const cur = Number(await p.textContent(".safe-num"));
+      const d = (bestPos - cur + 40) % 40;
+      for (let k = 0; k < d; k++) await p.keyboard.press("ArrowRight");
+      if (name === "A" && step === 0) await shot("safe");
+      await p.keyboard.press("Enter");
+    }
+  } else if (await p.$(".mansion")) {
+    if (name === "A") await shot("footprints");
+    const n = (await p.$$(".mansion .room")).length;
+    for (let i = 0; i < n; i++) {
+      await p.click(`.mansion .room[data-room="${i}"] rect`, { force: true });
+      await p.waitForTimeout(200);
+      if (await solved()) break;
+    }
+  }
+}

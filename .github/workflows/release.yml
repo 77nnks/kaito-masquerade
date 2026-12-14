@@ -1,0 +1,52 @@
+# main に変更が入ったら、確認(CI)を通したうえで自動で公開する。
+# - server/ か shared/ が変わった → 中継サーバーをデプロイ
+# - client/ か shared/ か docs/ が変わった → Windows版zipを作って Releases に載せる
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  changes:
+    name: 変わった場所を調べる
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.diff.outputs.server }}
+      client: ${{ steps.diff.outputs.client }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE="${{ github.sha }}~1"; fi
+          FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          echo "$FILES"
+          echo "server=$(echo "$FILES" | grep -qE '^(server|shared)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "client=$(echo "$FILES" | grep -qE '^(client|shared|docs)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [ci, changes]
+    if: needs.changes.outputs.server == 'true'
+    uses: ./.github/workflows/deploy-server.yml
+    secrets: inherit
+
+  windows:
+    needs: [ci, changes]
+    if: needs.changes.outputs.client == 'true'
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      release: true

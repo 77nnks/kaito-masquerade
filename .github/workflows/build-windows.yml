@@ -1,5 +1,5 @@
-# Windows版のzipを作る。Actionsタブの「Run workflow」から手動で実行し、
-# できたzipは実行結果ページの Artifacts からダウンロードする。
+# Windows版のzipを作る。main にクライアントの変更が入ると release.yml から呼ばれ、GitHub の Releases に載る。
+# 手動で実行したときは、実行結果ページの Artifacts からダウンロードする。
 name: Build Windows zip
 
 on:
@@ -8,6 +8,15 @@ on:
       server_url:
         description: "中継サーバーのURL。空なら公開済みのサーバー(kaito-masquerade.wanco-online.workers.dev)"
         required: false
+  workflow_call:
+    inputs:
+      release:
+        description: "Releases に載せるか"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -38,3 +47,14 @@ jobs:
         with:
           name: kaito-masquerade-windows
           path: kaito-masquerade-windows.zip
+      - name: Releases に載せる
+        if: ${{ inputs.release }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" kaito-masquerade-windows.zip \
+            --target "${{ github.sha }}" --latest \
+            --title "Windows版 $(date -u +%Y-%m-%d) #${{ github.run_number }}" \
+            --notes "main の ${GITHUB_SHA::7} から自動で作ったWindows版です。zipを展開して kaito-masquerade.exe を起動してください。"
