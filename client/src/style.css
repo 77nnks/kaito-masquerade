@@ -646,3 +646,9 @@ b.gold { color: var(--gold-hi); }
 .practice-actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
 .practice-time { width: 100%; margin: 0 0 6px; font-size: 1.2em; color: var(--gold-hi); }
 .practice-time b { color: var(--ok); }
+/* 文字を大きめにする設定 */
+html.big-text { font-size: 112%; }
+html.big-text .layout { grid-template-columns: 1fr 320px; }
+.sound-ctl .text-btn { font-weight: 700; }
+.sound-ctl .text-btn.on { background: var(--gold); color: #24160c; }
+.join-row .join { white-space: nowrap; }

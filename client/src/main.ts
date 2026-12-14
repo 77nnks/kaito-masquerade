@@ -390,7 +390,20 @@ function countdown(area: HTMLElement, done: () => void) {
 
 /** 画面の左下の音の切り替え(効果音・BGM) */
 function soundControls(): HTMLElement {
-  const box = el(`<div class="sound-ctl"><button class="sfx-btn"></button><button class="bgm-btn"></button></div>`);
+  const box = el(`<div class="sound-ctl"><button class="text-btn" title="文字の大きさ">文</button><button class="sfx-btn"></button><button class="bgm-btn"></button></div>`);
+  // 文字の大きさ(標準/大きめ)。見やすさのための切り替え
+  const textBtn = box.querySelector<HTMLButtonElement>(".text-btn")!;
+  const applyText = () => {
+    const big = localStorage.getItem("km.bigText") === "1";
+    document.documentElement.classList.toggle("big-text", big);
+    textBtn.classList.toggle("on", big);
+    textBtn.title = big ? "文字の大きさ: 大きめ(クリックで標準)" : "文字の大きさ: 標準(クリックで大きめ)";
+  };
+  textBtn.addEventListener("click", () => {
+    localStorage.setItem("km.bigText", localStorage.getItem("km.bigText") === "1" ? "0" : "1");
+    applyText();
+  });
+  applyText();
   const sfxBtn = box.querySelector<HTMLButtonElement>(".sfx-btn")!;
   const bgmBtn = box.querySelector<HTMLButtonElement>(".bgm-btn")!;
   const label = () => {
