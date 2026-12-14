@@ -27,6 +27,16 @@ const SPOT_POS: Record<
   door: { mark: [89, 86], stand: [74, 62] },
 };
 
+/** ChatGPT で描いた見取り図(camera-map、3:2)の上での位置。目印の札は描かれた家具に重ねる */
+const ART_POS: Record<CameraSpot, { mark: [number, number]; stand: [number, number] }> = {
+  clock: { mark: [11, 24], stand: [25, 34] },
+  stairs: { mark: [50, 17], stand: [50, 34] },
+  fireplace: { mark: [89, 26], stand: [75, 34] },
+  window: { mark: [9, 80], stand: [25, 64] },
+  piano: { mark: [65, 88], stand: [50, 62] },
+  door: { mark: [91, 86], stand: [75, 64] },
+};
+
 /** 絵がないときの目印(見取り図の画像があれば使わない) */
 const SPOT_ICON: Record<CameraSpot, string> = {
   clock: "🕰️",
@@ -77,10 +87,11 @@ export function camera(
     ),
   );
   const mapUrl = imageUrl("camera-map");
+  const POS = mapUrl ? ART_POS : SPOT_POS;
   const wrap = el(`<div class="cam-wrap">
-    <div class="cam-map${mapUrl ? "" : " cam-map-plain"}"${mapUrl ? ` style="background-image:url('${mapUrl}')"` : ""}>
+    <div class="cam-map${mapUrl ? " cam-map-art" : " cam-map-plain"}"${mapUrl ? ` style="background-image:url('${mapUrl}')"` : ""}>
       ${CAMERA_SPOTS.map((s) => {
-        const [x, y] = SPOT_POS[s].mark;
+        const [x, y] = POS[s].mark;
         return `<button type="button" class="cam-mark" data-spot="${s}" style="left:${x}%;top:${y}%" disabled>${
           mapUrl ? "" : `<span class="cam-mark-icon">${SPOT_ICON[s]}</span>`
         }<span class="cam-mark-label">${CAMERA_SPOT_LABEL[s]}</span></button>`;
@@ -117,7 +128,7 @@ export function camera(
   // 目印から人物へ点線を引いて、どの目印のそばかを分かりやすくする
   const links = `<svg class="cam-links" viewBox="0 0 100 100" preserveAspectRatio="none">${p.scene
     .map((r) => {
-      const { mark, stand } = SPOT_POS[r.spot];
+      const { mark, stand } = POS[r.spot];
       return `<line x1="${mark[0]}" y1="${mark[1]}" x2="${stand[0]}" y2="${stand[1]}"/>`;
     })
     .join("")}</svg>`;
@@ -126,7 +137,7 @@ export function camera(
     p.scene
       .map((r) => {
         const g = guests.find((x) => x.id === r.guestId);
-        const [x, y] = SPOT_POS[r.spot].stand;
+        const [x, y] = POS[r.spot].stand;
         return `<figure class="cam-person" data-spot="${r.spot}" data-guest="${r.guestId}" data-item="${r.item}" style="left:${x}%;top:${y}%">
         ${g ? guestSvg(g, 52) : ""}<span class="cam-hold">${objImg(r.item, 38)}</span>
         <figcaption>${esc(g?.name ?? "")}</figcaption></figure>`;
