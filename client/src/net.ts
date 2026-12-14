@@ -1,4 +1,6 @@
 // 中継サーバーとの通信
+import { myTitle } from "./achievements";
+import { myAvatar } from "./avatars";
 import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
 
 const SERVER_KEY = "km.serverUrl";
@@ -65,7 +67,7 @@ export class Connection {
       this.retry = 0;
       this.onStatus("open");
       const playerId = sessionStorage.getItem(`km.player.${this.code}`) ?? undefined;
-      this.send({ t: "hello", name: this.name, playerId });
+      this.send({ t: "hello", name: this.name, playerId, avatar: myAvatar(), title: myTitle() });
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string) as ServerMsg;

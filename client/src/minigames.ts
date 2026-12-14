@@ -15,6 +15,7 @@ import { fingerprintSvg, guestSvg, withFaces } from "./art";
 import { el, esc } from "./dom";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
+import { perfume, shadow } from "./minigames4";
 
 export interface MinigameView {
   onResult(correct: boolean, penaltyMs: number, feedback?: { hit: number; blow: number }): void;
@@ -54,6 +55,10 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
       return gems(root, puzzle, send);
     case "jigsaw":
       return jigsaw(root, puzzle, send);
+    case "shadow":
+      return shadow(root, puzzle, send);
+    case "perfume":
+      return perfume(root, puzzle, send);
   }
 }
 

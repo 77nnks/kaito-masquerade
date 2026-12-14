@@ -91,10 +91,10 @@ function hasTrait(g: Guest, t: Trait): boolean {
   return g[t.key] === t.value;
 }
 
-function negativeTraitText(t: Trait): string {
+function negativeTraitText(t: Trait, disguiseRound?: number): string {
   switch (t.key) {
     case "mask":
-      return `怪盗の仮面は${MASK_LABEL[t.value]}ではない`;
+      return disguiseRound ? `捜査${disguiseRound}のとき、怪盗の仮面は${MASK_LABEL[t.value]}ではなかった` : `怪盗の仮面は${MASK_LABEL[t.value]}ではない`;
     case "height":
       return t.value === "tall" ? "怪盗は背が高くない" : "怪盗は背が低くない";
     case "gloves":
@@ -116,7 +116,8 @@ function treasureClue(rng: Rng, c: CaseFile, k: Knowledge, round: number, kind: 
   return { kind, round, text: `盗まれたのは「${t.name}」ではない`, clearsTreasure: [t.id] };
 }
 
-export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, round: number): Clue {
+/** opts.disguise: 変装ルール(仮面の色の手がかりは、その捜査のときの色の話になる) */
+export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, round: number, opts: { disguise?: boolean } = {}): Clue {
   const remainingInnocents = c.guests.filter((g) => g.id !== c.culpritId && !k.eliminatedGuests.has(g.id));
   const culprit = c.guests[c.culpritId];
 
@@ -133,7 +134,7 @@ export function makeClue(rng: Rng, c: CaseFile, k: Knowledge, kind: ClueKind, ro
     if (pool.length > 0) {
       const chosen = pick(rng, pool);
       chosen.elim.forEach((g) => k.eliminatedGuests.add(g.id));
-      lines.push(negativeTraitText(chosen.t));
+      lines.push(negativeTraitText(chosen.t, opts.disguise ? round : undefined));
       clears = c.guests.filter((g) => hasTrait(g, chosen.t)).map((g) => g.id);
     }
     const tc = treasureClue(rng, c, k, round, kind);
@@ -193,4 +194,18 @@ export function makeEventClue(rng: Rng, c: CaseFile, round: number): Clue {
   const gs = innocents.slice(0, rng() < 0.5 ? 1 : 2);
   const names = gs.map((g) => g.name).join("と");
   return { kind: "event", round: round + 0.5, text: pick(rng, EVENT_TEXTS)(names), clears: gs.map((g) => g.id) };
+}
+
+/** 変装ルール: 捜査の前に仮面を付け替える。怪盗は必ず、ほかの客は swapRate の確率で別の色に変える */
+export function changeMasks(rng: Rng, c: CaseFile, swapRate = 0.75) {
+  for (const g of c.guests) {
+    if (!g.maskHistory) g.maskHistory = [g.mask];
+    if (g.id === c.culpritId || rng() < swapRate) g.mask = pick(rng, MASKS.filter((m) => m !== g.mask));
+    g.maskHistory.push(g.mask);
+  }
+}
+
+/** 変装ルール: 捜査1の色を記録し始める */
+export function startMaskHistory(c: CaseFile) {
+  for (const g of c.guests) g.maskHistory = [g.mask];
 }

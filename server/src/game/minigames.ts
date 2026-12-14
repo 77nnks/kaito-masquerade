@@ -16,6 +16,7 @@ import {
 } from "../../../shared/src/protocol";
 import { generateClock, generatePassword, generateSeating, generateWiring } from "./minigames2";
 import { generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "./minigames3";
+import { generatePerfume, generateShadow } from "./minigames4";
 import { type Rng, pick, randInt, shuffle } from "./rng";
 
 export interface Generated<P> {
@@ -463,6 +464,10 @@ export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], le
       return generateGems(rng, level);
     case "jigsaw":
       return generateJigsaw(rng, level);
+    case "shadow":
+      return generateShadow(rng, level);
+    case "perfume":
+      return generatePerfume(rng, level);
   }
 }
 

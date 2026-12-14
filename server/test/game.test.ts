@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
-import { generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "../src/game/case";
+import { changeMasks, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge, startMaskHistory } from "../src/game/case";
 import {
   _permutations,
   _seatHolds,
@@ -31,6 +31,7 @@ import {
 } from "../src/game/minigames";
 import { MASK_LABEL } from "../../shared/src/protocol";
 import { seededRng } from "../src/game/rng";
+import { generatePerfume, generateShadow, mixPerfume, perfumeRatioKey } from "../src/game/minigames4";
 
 describe("事件の生成", () => {
   it("招待客8人は特徴の組み合わせがすべて異なる", () => {
@@ -854,5 +855,113 @@ describe("途中で抜けた人の復帰", () => {
     expect(game.join("知らない人")).toMatchObject({ error: expect.any(String) });
     expect(game.join("友達")).toBe(b);
     expect(game.join("友達")).toMatchObject({ error: expect.any(String) }); // つながっている人の席は取れない
+  });
+});
+
+describe("探偵の顔", () => {
+  it("選んだ顔が部屋の情報に載り、選ばない人とCPUには空いている顔が割り当てられる", () => {
+    const { game, last } = setup();
+    const a = game.join("のん", undefined, 3) as string;
+    const b = game.join("友達") as string;
+    game.addCpu("CPU探偵", 0.5);
+    game.resendState(a);
+    const ps = last(a, "room")!.players;
+    expect(ps.find((p) => p.id === a)?.avatar).toBe(3);
+    const faces = ps.map((p) => p.avatar);
+    expect(new Set(faces).size).toBe(3);
+    for (const f of faces) expect(f).toBeGreaterThanOrEqual(0), expect(f).toBeLessThan(8);
+    expect(ps.find((p) => p.id === b)?.avatar).not.toBe(3);
+  });
+
+  it("おかしな値の顔は受け付けず、再接続で選び直せる", () => {
+    const { game, last } = setup();
+    const a = game.join("のん", undefined, 99) as string;
+    game.resendState(a);
+    const f = last(a, "room")!.players[0].avatar;
+    expect(f).toBeGreaterThanOrEqual(0);
+    expect(f).toBeLessThan(8);
+    game.join("のん", a, 5);
+    game.resendState(a);
+    expect(last(a, "room")!.players[0].avatar).toBe(5);
+  });
+});
+
+describe("事件ファイルの特別ルール", () => {
+  it("変装: 怪盗は捜査ごとに必ず仮面を変え、仮面の手がかりはその時の色で怪盗を消さない", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      startMaskHistory(c);
+      const k = newKnowledge();
+      for (let round = 1; round <= 4; round++) {
+        if (round > 1) changeMasks(rng, c);
+        const culprit = c.guests[c.culpritId];
+        expect(culprit.maskHistory).toHaveLength(round);
+        if (round > 1) expect(culprit.maskHistory![round - 1]).not.toBe(culprit.maskHistory![round - 2]);
+        const clue = makeClue(rng, c, k, "decisive", round, { disguise: true });
+        expect(clue.clears ?? []).not.toContain(c.culpritId);
+        const m = clue.text.match(/捜査(\d)のとき、怪盗の仮面は(.)ではなかった/);
+        if (m) {
+          expect(Number(m[1])).toBe(round);
+          const color = Object.entries(MASK_LABEL).find(([, v]) => v === m[2])![0];
+          expect(clue.clears).toEqual(c.guests.filter((g) => g.mask === color).map((g) => g.id));
+        }
+      }
+    }
+  });
+
+  it("絵だけの事件では文章のミニゲームが出ず、制限時間も事件どおりになる", () => {
+    for (let i = 0; i < 20; i++) {
+      const { game, advance } = setup();
+      const a = game.join("のん") as string;
+      game.setRules({ pictureOnly: true, minigameMs: 60_000 });
+      game.handle(a, { t: "start" });
+      const rounds = game._debug.rounds;
+      expect(rounds).toHaveLength(4);
+      for (const r of rounds) expect(TEXT_MINIGAMES).not.toContain(r);
+      advance();
+      const ph = game._debug.phase;
+      if (ph.kind !== "minigame") throw new Error("minigameではない");
+      expect(ph.endsAt).toBe(1_000_000 + 1000 + 60_000); // 開幕1秒の後、60秒
+    }
+  });
+});
+
+describe("影絵合わせ・香水の調合", () => {
+  it("影絵合わせ: 正解の組み合わせだけが通り、問題に品の番号は入らない", () => {
+    for (let s = 0; s < 60; s++) {
+      for (const level of [1, 2, 3] as const) {
+        const g = generateShadow(seededRng(s), level);
+        expect(g.puzzle.shadows).toHaveLength(g.puzzle.count);
+        expect(new Set(g.puzzle.options).size).toBe(g.puzzle.options.length);
+        expect(g.check!(g.answer)).toBe(true);
+        expect(g.check!(String(g.answer).split(",").reverse().join(","))).toBe(true);
+        const wrong = g.puzzle.options.map((_, i) => i).filter((i) => !String(g.answer).split(",").map(Number).includes(i)).slice(0, g.puzzle.count).join(",");
+        expect(g.check!(wrong)).toBe(false);
+        for (const sh of g.puzzle.shadows) expect(sh).not.toHaveProperty("item");
+      }
+    }
+  });
+
+  it("香水の調合: 見本と同じ色になれば正解(割合が同じ・丸めて同じ色になる別の割合も)", () => {
+    // 3,3,4 と 2,2,3 は同じ色になる
+    const bases = ["#d6304a", "#e8c230", "#f08a3c"];
+    expect(mixPerfume(bases, [3, 3, 4])).toBe(mixPerfume(bases, [2, 2, 3]));
+  });
+
+  it("香水の調合: 割合が同じなら正解、ちがう色なら不正解", () => {
+    for (let s = 0; s < 100; s++) {
+      for (const level of [1, 2, 3] as const) {
+        const g = generatePerfume(seededRng(s), level);
+        const d = String(g.answer).split(",").map(Number);
+        expect(mixPerfume(g.puzzle.bases, d)).toBe(g.puzzle.target);
+        expect(g.check!(g.answer)).toBe(true);
+        if (d.every((x) => x * 2 <= g.puzzle.maxDrops)) expect(g.check!(d.map((x) => x * 2).join(","))).toBe(true);
+        const other = d.map((x, i) => (i === 0 ? (x % g.puzzle.maxDrops) + 1 : x));
+        if (mixPerfume(g.puzzle.bases, other) !== g.puzzle.target) expect(g.check!(other.join(","))).toBe(false);
+        expect(perfumeRatioKey(d.map((x) => x * 2))).toBe(perfumeRatioKey(d));
+        expect(g.check!(d.map(() => 0).join(","))).toBe(false);
+      }
+    }
   });
 });

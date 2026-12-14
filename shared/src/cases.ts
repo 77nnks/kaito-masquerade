@@ -8,6 +8,15 @@ export interface CaseFileDef {
   title: string;
   intro: string;
   rivals: { name: string; skill: number }[]; // skill: 0～1(高いほど速く正確)
+  rules?: CaseRules;
+  ruleText?: string; // 事件ファイルに出す特別ルールの説明
+}
+
+/** 事件ファイルごとの特別ルール(1人モードだけ) */
+export interface CaseRules {
+  minigameMs?: number; // ミニゲームの制限時間
+  pictureOnly?: boolean; // 文章を読むミニゲームを出さない
+  disguise?: boolean; // 怪盗が捜査ごとに仮面の色を変える
 }
 
 export const CASE_FILES: CaseFileDef[] = [
@@ -60,5 +69,66 @@ export const CASE_FILES: CaseFileDef[] = [
       { name: "老警部ギルバート", skill: 0.85 },
       { name: "名探偵ヴェラ", skill: 0.9 },
     ],
+  },
+  {
+    id: 6,
+    difficulty: "normal",
+    title: "絵画の間の沈黙",
+    intro: "画廊を借り切った舞踏会。言葉より先に、目が真実を語る夜だ。",
+    rivals: [
+      { name: "画商のセドリック", skill: 0.6 },
+      { name: "私立探偵オルガ", skill: 0.6 },
+    ],
+    rules: { pictureOnly: true },
+    ruleText: "絵や図で解く捜査だけが出ます",
+  },
+  {
+    id: 7,
+    difficulty: "normal",
+    title: "三人の名探偵",
+    intro: "同じ招待状を持つ探偵が、あなたのほかに三人。手柄の奪い合いになる。",
+    rivals: [
+      { name: "警部補ハリス", skill: 0.6 },
+      { name: "新聞記者のリコ", skill: 0.55 },
+      { name: "画商のセドリック", skill: 0.65 },
+    ],
+    ruleText: "ライバルが3人います",
+  },
+  {
+    id: 8,
+    difficulty: "hard",
+    title: "零時の鐘まで",
+    intro: "零時の鐘が鳴れば、怪盗は霧の中へ消える。考える時間は残り少ない。",
+    rivals: [
+      { name: "老警部ギルバート", skill: 0.7 },
+      { name: "私立探偵オルガ", skill: 0.7 },
+    ],
+    rules: { minigameMs: 60_000 },
+    ruleText: "捜査の制限時間が60秒です",
+  },
+  {
+    id: 9,
+    difficulty: "hard",
+    title: "名探偵たちの夜会",
+    intro: "名だたる探偵が一堂に会した。だが、誰が本当の名探偵かは今夜決まる。",
+    rivals: [
+      { name: "名探偵ヴェラ", skill: 0.85 },
+      { name: "老警部ギルバート", skill: 0.8 },
+      { name: "私立探偵オルガ", skill: 0.8 },
+    ],
+    rules: { pictureOnly: true },
+    ruleText: "強いライバルが3人。絵や図で解く捜査だけが出ます",
+  },
+  {
+    id: 10,
+    difficulty: "hard",
+    title: "千の仮面の怪盗",
+    intro: "最後の舞踏会。怪盗は捜査のたびに仮面を付け替え、招待客の中に溶け込もうとしている。",
+    rivals: [
+      { name: "名探偵ヴェラ", skill: 0.9 },
+      { name: "老警部ギルバート", skill: 0.85 },
+    ],
+    rules: { disguise: true },
+    ruleText: "変装: 怪盗は捜査のたびに必ず仮面の色を変えます(ほかの客も踊りの相手と仮面を交換することがあります)。仮面の色の手がかりは、その捜査のときの色の話です。手帳で仮面の移り変わりを確かめましょう",
   },
 ];
