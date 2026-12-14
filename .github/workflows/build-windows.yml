@@ -54,7 +54,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
+          # 説明文は .github/release-notes.md から作る({{SHA}} をコミットに置き換える)
+          sed "s/{{SHA}}/${GITHUB_SHA::7}/g" .github/release-notes.md > notes.md
           gh release create "$TAG" kaito-masquerade-windows.zip \
             --target "${{ github.sha }}" --latest \
             --title "Windows版 $(date -u +%Y-%m-%d) #${{ github.run_number }}" \
-            --notes "main の ${GITHUB_SHA::7} から自動で作ったWindows版です。zipを展開して kaito-masquerade.exe を起動してください。"
+            --notes-file notes.md
