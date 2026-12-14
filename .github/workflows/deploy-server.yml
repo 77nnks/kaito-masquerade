@@ -1,9 +1,15 @@
-# 中継サーバー(Cloudflare Workers)を公開する。Actionsタブの「Run workflow」から手動で実行する。
+# 中継サーバー(Cloudflare Workers)を公開する。main に server/ か shared/ の変更が入ると release.yml から自動で呼ばれる。
+# Actionsタブの「Run workflow」から手動でも実行できる。
 # 事前にリポジトリの Secrets に CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を登録しておく。
 name: Deploy server
 
 on:
   workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
 
 jobs:
   deploy:

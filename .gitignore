@@ -6,3 +6,4 @@ client/src-tauri/target/
 client/src-tauri/gen/
 *.log
 .DS_Store
+e2e/out/
