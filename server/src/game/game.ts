@@ -37,7 +37,7 @@ export interface Timings {
 }
 
 export const DEFAULT_TIMINGS: Timings = {
-  introMs: 30_000,
+  introMs: 45_000, // 開幕は予告状・招待客・捜査の流れの3ページを読む時間。全員が準備OKなら早めに進む
   minigameMs: 90_000,
   roundResultMs: 30_000, // 手がかりを教え合う時間。全員が準備OKなら早めに進む
   accusationMs: 90_000,

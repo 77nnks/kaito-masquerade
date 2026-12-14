@@ -22,7 +22,9 @@ const ALL_KINDS = ["testimony", "fingerprint", "cipher", "camera", "safe", "foot
  * 別々の人として新しいページを作る。画面上のエラーは errs に集める。
  * 既定では「はじめての方へ」とミニゲームの遊び方カードを見たことにする(fresh: true で初めての人)。
  */
-export async function newPlayer(browser, errs, label, viewport = { width: 1280, height: 800 }, { fresh = false } = {}) {
+export async function newPlayer(browser, errs, label, viewport, { fresh = false } = {}) {
+  // E2E_VW / E2E_VH で窓の大きさを変えられる(狭い画面の確認用)
+  viewport ??= { width: Number(process.env.E2E_VW) || 1280, height: Number(process.env.E2E_VH) || 800 };
   const ctx = await browser.newContext({ viewport });
   if (!fresh)
     await ctx.addInitScript((kinds) => {
@@ -48,4 +50,30 @@ export function shooter(prefix) {
 export function check(cond, msg) {
   if (!cond) throw new Error(`確認に失敗: ${msg}`);
   console.log(`  ✓ ${msg}`);
+}
+
+/** 開幕は3ページ(予告状・招待客・捜査の流れ)。最後のページまで送って「次へ/準備OK」を押す */
+export async function readyIntro(p, shot) {
+  await p.waitForSelector(".intro .pager");
+  let i = 0;
+  while (await p.isVisible(".intro .pager-next")) {
+    if (shot) await shot(p, `intro-${++i}`);
+    await p.click(".intro .pager-next");
+  }
+  if (shot) await shot(p, `intro-${++i}`);
+  await p.click(".ready-btn");
+}
+
+/** 事件ファイルの一覧で n 番目を選んで挑む */
+export async function pickCase(p, n = 1) {
+  await p.waitForSelector(".case-list");
+  await p.click(`.case-row:nth-child(${n})`);
+  await p.click(".case-go");
+}
+
+/** タイトルで「みんなで遊ぶ」を開く(部屋を作る・入る欄はその先にある) */
+export async function online(p) {
+  if (await p.isVisible(".create")) return;
+  if (await p.isVisible(".online-back")) return;
+  await p.click(".to-online");
 }

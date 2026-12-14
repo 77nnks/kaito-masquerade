@@ -289,7 +289,10 @@ export function clock(root: HTMLElement, p: ClockPuzzle, guests: Guest[], send: 
   const side = el(`<div class="clock-side"></div>`);
   side.append(readout, buttons, submit);
   wrap.append(face, side);
-  root.append(memo, wrap);
+  // 左に覚え書き、右に時計(縦に長くしない)
+  const split = el(`<div class="mg-split"></div>`);
+  split.append(memo, wrap);
+  root.append(split);
   const st = status(root, "まちがえると5秒加算されます。");
   render();
   return {

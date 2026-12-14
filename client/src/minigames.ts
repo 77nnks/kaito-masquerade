@@ -80,8 +80,9 @@ function statusLine(root: HTMLElement) {
 function testimony(root: HTMLElement, p: TestimonyPuzzle, guests: Guest[], send: (a: number) => void): MinigameView {
   root.append(
     el(`<div class="mg-intro">執事の記録はすべて正しい。記録と<strong>食い違う証言</strong>をひとつ選べ。</div>`),
-    el(`<div class="log-box"><h3>執事の記録</h3><ul>${p.log.map((l) => `<li>${withFaces(l, guests)}</li>`).join("")}</ul></div>`),
   );
+  // 左に記録、右に証言を並べて、見比べやすく(縦に長くしない)
+  const split = el(`<div class="mg-split"><div class="log-box"><h3>執事の記録</h3><ul>${p.log.map((l) => `<li>${withFaces(l, guests)}</li>`).join("")}</ul></div></div>`);
   const list = el(`<div class="statements"></div>`);
   let last: HTMLElement | null = null;
   let done = false;
@@ -94,7 +95,8 @@ function testimony(root: HTMLElement, p: TestimonyPuzzle, guests: Guest[], send:
     });
     list.append(b);
   });
-  root.append(list);
+  split.append(list);
+  root.append(split);
   const st = statusLine(root);
   return {
     onResult(correct, penalty) {
