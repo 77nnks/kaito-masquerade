@@ -2,7 +2,7 @@
 // 1画面に詰めず、札(音・BGM・画面・操作)で切り替える。どの札もスクロールなしで収まる量にする。
 import { el } from "./dom";
 import { BGM_STYLES, type Track, playTrack } from "./music";
-import { type Prefs, type WindowSize, onPrefs, prefs, resetPrefs, setPrefs } from "./prefs";
+import { DEFAULT_PREFS, type Prefs, type WindowSize, onPrefs, prefs, resetPrefs, setPrefs } from "./prefs";
 import { sfx } from "./sfx";
 
 type Tab = "sound" | "bgm" | "screen" | "keys";
@@ -30,25 +30,40 @@ let previewing = false;
 export function initSettings(opts: typeof ctx) {
   ctx = opts;
   applyLook(prefs());
+  // ブラウザは操作なしに全画面にできないので、保存値ではなく今の表示に合わせる
+  if (!isTauri()) setPrefs({ fullscreen: !!document.fullscreenElement });
   onPrefs((p, changed) => {
     if (changed.some((k) => k === "bigText" || k === "reduceMotion")) applyLook(p);
     if (changed.includes("fullscreen")) void applyFullscreen(p.fullscreen);
     if (changed.includes("windowSize")) void applyWindowSize(p.windowSize);
   });
-  // 配布版(Tauri)は前回の表示モードで始める。ブラウザは操作なしに全画面にできないので始めない
-  if (isTauri() && prefs().fullscreen) void applyFullscreen(true);
+  // 配布版(Tauri)は前回の表示モード・ウィンドウの大きさで始める
+  if (isTauri()) {
+    if (prefs().fullscreen) void applyFullscreen(true);
+    else if (prefs().windowSize !== DEFAULT_PREFS.windowSize) void applyWindowSize(prefs().windowSize);
+  }
   document.addEventListener("fullscreenchange", () => {
     if (!isTauri()) setPrefs({ fullscreen: !!document.fullscreenElement });
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      toggleSettings();
-    } else if (e.key === "F11") {
-      e.preventDefault();
-      setPrefs({ fullscreen: !prefs().fullscreen });
-    }
-  });
+  // いちばん先(window の捕捉段階)でキーを受け取る。設定画面を開いている間は、
+  // 裏の画面(金庫破りの矢印キーなど)にキーを渡さない
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSettings();
+      } else if (e.key === "F11") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPrefs({ fullscreen: !prefs().fullscreen });
+      } else if (overlay) {
+        e.stopPropagation();
+      }
+    },
+    { capture: true },
+  );
 }
 
 function applyLook(p: Prefs) {
@@ -102,8 +117,11 @@ export function openSettings(start?: Tab) {
   overlay.addEventListener("pointerdown", (e) => {
     if (e.target === overlay) closeSettings();
   });
+  // 裏の入力欄などに残ったフォーカスを外し、設定画面の中へ移す
+  (document.activeElement as HTMLElement | null)?.blur();
   document.body.append(overlay);
   render();
+  overlay.querySelector<HTMLButtonElement>(".settings-tabs button.on")?.focus();
 }
 
 export function closeSettings() {
