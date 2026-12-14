@@ -685,7 +685,7 @@ describe("ゲームの進行", () => {
     const a = game.join("A") as string;
     game.join("B");
     game.handle(a, { t: "start" });
-    expect(game.join("C")).toEqual({ error: "この部屋はもうゲームが始まっています" });
+    expect(game.join("C")).toMatchObject({ error: expect.stringContaining("この部屋はもうゲームが始まっています") });
     game.leave(a);
     expect(game.join("A", a)).toBe(a);
     game.resendState(a);
@@ -839,5 +839,19 @@ describe("内通者モード", () => {
     game.handle(a, { t: "start" });
     expect(last(a, "role")).toBeUndefined();
     expect(last(b, "role")).toBeUndefined();
+  });
+});
+
+describe("途中で抜けた人の復帰", () => {
+  it("ゲーム中でも、抜けた人と同じ名前なら同じ席に戻れる", () => {
+    const { game, advance } = setup();
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    game.leave(b);
+    expect(game.join("知らない人")).toMatchObject({ error: expect.any(String) });
+    expect(game.join("友達")).toBe(b);
+    expect(game.join("友達")).toMatchObject({ error: expect.any(String) }); // つながっている人の席は取れない
   });
 });

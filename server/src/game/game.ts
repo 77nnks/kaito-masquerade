@@ -13,7 +13,7 @@ import type {
   ServerMsg,
 } from "../../../shared/src/protocol";
 import { EARLY_BONUS, INSIDER_MIN_PLAYERS, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
-import { accuseLine, earlyLine, roundLine, solvedLine } from "./chatter";
+import { accuseLine, earlyLine, roundLine } from "./chatter";
 import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
@@ -152,7 +152,15 @@ export class Game {
       p.name = trimmed;
       return p.id;
     }
-    if (this.phase.kind !== "lobby") return { error: "この部屋はもうゲームが始まっています" };
+    if (this.phase.kind !== "lobby") {
+      // 途中で抜けた人が同じ名前で入り直したら、その席に戻す
+      const back = [...this.players.values()].find((p) => !p.connected && !p.cpu && p.name === trimmed);
+      if (back) {
+        back.connected = true;
+        return back.id;
+      }
+      return { error: "この部屋はもうゲームが始まっています(途中で抜けた人は、同じ名前で入り直すと戻れます)" };
+    }
     if (this.players.size >= MAX_PLAYERS) return { error: `この部屋は満員です(最大${MAX_PLAYERS}人)` };
     const p: Player = {
       id: this.io.newId(),
@@ -352,9 +360,6 @@ export class Game {
       if (t < this.timings.minigameMs)
         this.afterCpu(t, () => {
           this.onAnswer(cpu, round, answer, t);
-          // まだ解いている人がいるときだけ、焦らせるひとこと
-          if (this.phase.kind === "minigame" && [...this.players.values()].some((p) => !p.cpu && p.connected && !this.submissions.get(p.id)?.solved))
-            this.chatter(cpu, solvedLine(this.io.rng));
         });
     }
   }
@@ -372,6 +377,7 @@ export class Game {
       sub.timeMs = safeElapsed + sub.penaltyMs;
       this.submissions.set(p.id, sub);
       this.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
+      this.broadcastRoom(); // 誰が解いたかを上の帯に出す
       this.checkEarlyEnd();
     } else {
       sub.penaltyMs += gen?.wrongPenaltyMs ?? this.timings.wrongPenaltyMs;
@@ -610,6 +616,7 @@ export class Game {
       accusedIds: [...this.accusations.keys()],
       earlyAccused: [...this.early].map(([playerId, e]) => ({ playerId, round: e.round })),
       insiderMode: this.insiderMode,
+      solvedIds: this.phase.kind === "minigame" ? [...this.submissions].filter(([, s]) => s.solved).map(([id]) => id) : [],
       readyIds: [...this.ready],
       difficulty: this.difficulty,
       serverTime: this.io.now(),

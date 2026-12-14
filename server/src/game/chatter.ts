@@ -2,9 +2,6 @@
 import type { ClueKind, Guest } from "../../../shared/src/protocol";
 import { type Rng, pick } from "./rng";
 
-export function solvedLine(rng: Rng): string {
-  return pick(rng, ["よし、解けた。", "ふむ、こんなものか。", "お先に失礼。", "これでひとつ前進だ。", "見えた!"]);
-}
 
 /** 捜査結果のあとのひとこと。remaining はそのCPUがまだ消していない招待客 */
 export function roundLine(rng: Rng, kind: ClueKind, remaining: Guest[]): string {

@@ -608,3 +608,20 @@ b.gold { color: var(--gold-hi); }
 .stage > * > p.muted, .stage > * > .muted, .stage .early-box .muted, .stage .ready-bar .muted, .mg-status { color: #d6cbe0; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
 .stage .muted { text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
 .clue-card .muted, .notice .muted { text-shadow: none; }
+/* 上の帯: 解いた人の印と、狭い画面での詰め方 */
+.players li { white-space: nowrap; transition: border-color 0.3s, box-shadow 0.3s; }
+.players li.solved { border-color: var(--ok); box-shadow: 0 0 10px rgba(80, 200, 140, 0.45); }
+.players small.ok { margin-left: 4px; font-size: 0.7em; padding: 0 4px; background: var(--ok); color: #0d2018; animation: pop 0.4s; }
+.topbar .room, .topbar .phase { white-space: nowrap; }
+.topbar .room { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1180px) {
+  .topbar { gap: 10px; padding: 8px 12px; font-size: 0.9em; }
+  .players { gap: 6px; }
+  .players li { padding: 2px 6px; }
+  .players small.cpu { display: none; }
+  .layout { grid-template-columns: 1fr 260px; gap: 12px; padding: 12px; }
+}
+.title-actions .rejoin { background: linear-gradient(180deg, #2f6b5a, #1c4238); border-color: #57c48a; color: #e8fff2; }
+.nb-count { display: flex; justify-content: space-around; margin: 4px 0 8px; font-size: 0.9em; }
+.nb-count b { font-size: 1.35em; color: var(--gold-hi); margin: 0 2px; font-family: var(--latin); }
+.nb-count .one b { color: var(--ok); }

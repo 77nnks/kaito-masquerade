@@ -22,6 +22,28 @@ export async function createRoom(): Promise<string> {
   return body.code;
 }
 
+const LAST_ROOM_KEY = "km.lastRoom";
+
+/** 最後に入っていた部屋(3時間以内)。タイトルの「ゲームに戻る」に使う */
+export function lastRoom(): { code: string; playerId: string } | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(LAST_ROOM_KEY) ?? "null");
+    if (r && Date.now() - r.at < 3 * 3600_000) return { code: r.code, playerId: r.playerId };
+  } catch {
+    /* 壊れていたら無視 */
+  }
+  return null;
+}
+
+export function forgetLastRoom() {
+  localStorage.removeItem(LAST_ROOM_KEY);
+}
+
+/** 「ゲームに戻る」用に、次の接続で使うプレイヤーIDを入れておく */
+export function prepareRejoin(code: string, playerId: string) {
+  sessionStorage.setItem(`km.player.${code}`, playerId);
+}
+
 export class Connection {
   private ws: WebSocket | null = null;
   private closedByUser = false;
@@ -47,7 +69,11 @@ export class Connection {
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string) as ServerMsg;
-      if (msg.t === "welcome") sessionStorage.setItem(`km.player.${this.code}`, msg.playerId);
+      if (msg.t === "welcome") {
+        sessionStorage.setItem(`km.player.${this.code}`, msg.playerId);
+        // アプリを閉じてしまっても、タイトルの「ゲームに戻る」から同じ席に戻れるように覚えておく
+        localStorage.setItem(LAST_ROOM_KEY, JSON.stringify({ code: this.code, playerId: msg.playerId, at: Date.now() }));
+      }
       if (msg.t === "error") this.closedByUser = true; // 参加を断られたら再接続しない
       this.onMessage(msg);
     };

@@ -35,7 +35,7 @@ import { randomDetectiveName } from "./names";
 import { type MinigameView, mountMinigame } from "./minigames";
 import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
 import { LocalConnection } from "./local";
-import { Connection, createRoom, getServerUrl, setServerUrl } from "./net";
+import { Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 
 // ---------------- 状態 ----------------
 
@@ -63,6 +63,7 @@ interface State {
   earlyAccused: EarlyAccused[];
   tipRound: number; // メモを渡したラウンド
   insiderMode: boolean;
+  solvedIds: string[];
   insider: { culpritId: number; treasureId: number } | null; // 自分が内通者のときだけ
   error: string | null;
 }
@@ -91,6 +92,7 @@ const state: State = {
   earlyAccused: [],
   tipRound: 0,
   insiderMode: false,
+  solvedIds: [],
   insider: null,
   error: null,
 };
@@ -182,6 +184,9 @@ function onServer(msg: ServerMsg) {
       state.accusedIds = msg.accusedIds;
       state.earlyAccused = msg.earlyAccused ?? [];
       state.insiderMode = !!msg.insiderMode;
+      const newly = (msg.solvedIds ?? []).filter((id) => !state.solvedIds.includes(id) && id !== state.myId);
+      state.solvedIds = msg.solvedIds ?? [];
+      if (newly.length > 0 && state.phase.kind === "minigame") sfx("tick");
       state.difficulty = msg.difficulty ?? "normal";
       state.readyIds = msg.readyIds;
       state.clockOffset = msg.serverTime - Date.now();
@@ -471,7 +476,7 @@ function renderTopbar() {
     <ul class="players">${state.players
       .map(
         (pl) =>
-          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
+          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"} ${state.solvedIds.includes(pl.id) ? "solved" : ""}" title="${pl.cpu ? "CPU" : ""}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.solvedIds.includes(pl.id) ? `<small class="ok">解明</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
   placeSoundControls();
@@ -520,6 +525,7 @@ function renderNotebook() {
   nb.innerHTML = `<h3>探偵手帳</h3>
     ${state.insider ? `<p class="insider-note">内通者: 怪盗は${esc(state.guests.find((g) => g.id === state.insider!.culpritId)?.name ?? "")}</p>` : ""}
     <p class="muted small">招待客や品をクリックすると候補から消せます。手がかりの「消す」ボタンでまとめて消すこともできます(自分用のメモ)</p>
+    <div class="nb-count"></div>
     <div class="nb-guests"></div>
     <h4>手がかり</h4>
     <ol class="nb-clues"></ol>
@@ -557,6 +563,7 @@ function renderNotebook() {
       if (state.crossedTreasures.has(t.id)) state.crossedTreasures.delete(t.id);
       else state.crossedTreasures.add(t.id);
       (e.currentTarget as HTMLElement).classList.toggle("crossed");
+      updateNbCount();
     });
     tl.append(b);
   }
@@ -568,9 +575,20 @@ function renderNotebook() {
       if (state.crossed.has(g.id)) state.crossed.delete(g.id);
       else state.crossed.add(g.id);
       b.classList.toggle("crossed");
+      updateNbCount();
     });
     grid.append(b);
   }
+  updateNbCount();
+}
+
+/** 手帳の「残り候補」(自分で消した数から数える) */
+function updateNbCount() {
+  const box = app.querySelector<HTMLElement>(".nb-count");
+  if (!box) return;
+  const g = state.guests.length - state.crossed.size;
+  const t = state.treasures.length - state.crossedTreasures.size;
+  box.innerHTML = `<span class="${g === 1 ? "one" : ""}">容疑者 残り<b>${g}</b>人</span><span class="${t === 1 ? "one" : ""}">品 残り<b>${t}</b>つ</span>`;
 }
 
 /** 特徴を小さな札で並べる(仮面の色・背・手袋・香水) */
@@ -598,6 +616,7 @@ function titleScreen(): HTMLElement {
     <div class="panel">
     <label>探偵の名前 <span class="name-row"><input class="name" maxlength="16" value="${esc(savedName)}" placeholder="名前を入力"/><button class="dice" type="button" title="ランダムな名前にする">🎲</button></span></label>
     <div class="title-actions">
+      ${lastRoom() ? `<button class="rejoin">続きに戻る(部屋 ${esc(lastRoom()!.code)})</button>` : ""}
       <button class="create primary big">舞踏会を開く(部屋を作る)</button>
       <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">招待に応じる</button></div>
       <div class="or">― または ―</div>
@@ -638,6 +657,12 @@ function titleScreen(): HTMLElement {
     state.conn.connect();
     render();
   };
+  root.querySelector(".rejoin")?.addEventListener("click", () => {
+    const r = lastRoom();
+    if (!r) return;
+    prepareRejoin(r.code, r.playerId);
+    enter(r.code);
+  });
 
   root.querySelector(".create")!.addEventListener("click", async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
@@ -1050,6 +1075,11 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
     btn.textContent = "告発しました";
   }
   if (!early) root.querySelector(".accuse-waiting")!.textContent = accuseWaitingText();
+  // 手帳で1人(1つ)に絞れていたら、はじめから選んでおく
+  const leftG = [...gWrap.querySelectorAll<HTMLButtonElement>(".accuse-guest:not(.crossed)")];
+  const leftT = [...tWrap.querySelectorAll<HTMLButtonElement>(".accuse-treasure:not(.crossed)")];
+  if (!already && leftG.length === 1) leftG[0].click();
+  if (!already && leftT.length === 1) leftT[0].click();
   return root;
 }
 
@@ -1073,6 +1103,7 @@ function finaleActions(): HTMLElement {
   }<button class="leave">タイトルへ戻る</button></div>`);
   root.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   root.querySelector(".leave")!.addEventListener("click", () => {
+    forgetLastRoom();
     state.conn?.close();
     state.conn = null;
     state.code = null;

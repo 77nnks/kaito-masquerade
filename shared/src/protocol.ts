@@ -318,7 +318,7 @@ export const INSIDER_VOTE_POINTS = 3;
 
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
-  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; insiderMode: boolean; readyIds: string[]; difficulty: Difficulty; serverTime: number }
+  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; insiderMode: boolean; solvedIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } // event: 全員に同じ幕間の出来事
