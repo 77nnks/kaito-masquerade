@@ -779,6 +779,7 @@ describe("早期告発", () => {
     const fb = f.accusations.find((x) => x.playerId === b)!;
     expect(fa).toMatchObject({ guestId: c.culpritId, early: 1, bonus: 9, points: 24 });
     expect(fb.points).toBe(15);
+    expect(f.highlights?.map((h) => h.title)).toContain("早期告発の名探偵");
   });
 });
 

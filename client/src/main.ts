@@ -1248,6 +1248,11 @@ function finaleScreen(): HTMLElement {
       <ul>${f.insider.votes.map((v) => `<li>${esc(v.name)} → ${v.target ? esc(state.players.find((p) => p.id === v.target)?.name ?? "?") : "(投票なし)"} ${v.correct ? `<b class="hit">的中 +${INSIDER_VOTE_POINTS}</b>` : ""}</li>`).join("")}</ul></div>`
         : ""
     }
+    ${
+      f.highlights?.length
+        ? `<div class="highlights">${f.highlights.map((h) => `<div class="hl"><div class="hl-title">${esc(h.title)}</div><div class="hl-name">${esc(h.name)}</div><div class="hl-detail small">${esc(h.detail)}</div></div>`).join("")}</div>`
+        : ""
+    }
     ${notebooksHtml(f)}
     <h3>最終得点</h3>
     <ol class="final-scores">${f.finalScores.map((s) => `<li>${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>

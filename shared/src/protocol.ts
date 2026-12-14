@@ -302,6 +302,8 @@ export interface FinaleResult {
   insider?: InsiderResult;
   /** 結末で全員の手帳を見せる。うわさとメモには、本当だったかどうかを付ける */
   notebooks?: { playerId: string; name: string; clues: (Clue & { truth?: boolean })[] }[];
+  /** 名場面(最速の解明、いちばんの嘘つき など) */
+  highlights?: { title: string; name: string; detail: string }[];
 }
 
 /** 内通者モードの結末 */

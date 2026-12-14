@@ -12,7 +12,7 @@ import type {
   RoundRanking,
   ServerMsg,
 } from "../../../shared/src/protocol";
-import { EARLY_BONUS, INSIDER_MIN_PLAYERS, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { EARLY_BONUS, INSIDER_MIN_PLAYERS, MINIGAME_LABEL, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
 import { accuseLine, earlyLine, roundLine } from "./chatter";
 import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
@@ -116,6 +116,8 @@ export class Game {
   private insiderMode = false;
   private insiderId: string | null = null;
   private votes = new Map<string, string>();
+  /** 名場面用: いちばん速い解明 */
+  private fastest: { playerId: string; ms: number; game: MinigameKind } | null = null;
   private lastFinale: FinaleResult | null = null;
   private cancelTimer: (() => void) | null = null;
   private pendingNext: (() => void) | null = null;
@@ -314,6 +316,7 @@ export class Game {
     this.early.clear();
     this.tipsSent.clear();
     this.votes.clear();
+    this.fastest = null;
     // 内通者モード: 人間が3人以上いるときだけ、人間の中から1人を選ぶ
     const humans = [...this.players.values()].filter((p) => !p.cpu && p.connected);
     this.insiderId = this.insiderMode && humans.length >= INSIDER_MIN_PLAYERS ? humans[Math.floor(this.io.rng() * humans.length)].id : null;
@@ -407,6 +410,8 @@ export class Game {
       .map((p) => ({ p, sub: this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 } }))
       .sort((a, b) => Number(b.sub.solved) - Number(a.sub.solved) || (a.sub.solved ? a.sub.timeMs - b.sub.timeMs : 0));
 
+    for (const { p, sub } of ranked)
+      if (sub.solved && (!this.fastest || sub.timeMs < this.fastest.ms)) this.fastest = { playerId: p.id, ms: sub.timeMs, game: this.rounds[round - 1] };
     const n = ranked.length;
     const ranking: RoundRanking[] = ranked.map(({ p, sub }, i) => {
       let kind: ClueKind;
@@ -584,10 +589,31 @@ export class Game {
         .filter((cl) => cl.kind !== "notice" && cl.kind !== "event")
         .map((cl) => (cl.kind === "rumor" || cl.kind === "tip" ? { ...cl, truth: !(cl.clears ?? []).includes(c.culpritId) } : cl)),
     }));
+    // 名場面
+    const highlights: NonNullable<FinaleResult["highlights"]> = [];
+    if (this.fastest) {
+      const fp = this.players.get(this.fastest.playerId);
+      if (fp) highlights.push({ title: "最速の解明", name: fp.name, detail: `${MINIGAME_LABEL[this.fastest.game]}を${(this.fastest.ms / 1000).toFixed(1)}秒` });
+    }
+    // 嘘のメモ: 怪盗を「怪盗ではない」と書いたメモ
+    const liars = new Map<string, number>();
+    for (const p of this.players.values())
+      for (const cl of p.clues)
+        if (cl.kind === "tip" && (cl.clears ?? []).includes(c.culpritId)) {
+          const from = cl.text.replace(/からのメモ.*$/, "");
+          liars.set(from, (liars.get(from) ?? 0) + 1);
+        }
+    const topLiar = [...liars].sort((a, b) => b[1] - a[1])[0];
+    if (topLiar) highlights.push({ title: "いちばんの嘘つき", name: topLiar[0], detail: `怪盗をかばうメモを${topLiar[1]}回` });
+    for (const a of accusations)
+      if (a.early && a.guestId === c.culpritId) highlights.push({ title: "早期告発の名探偵", name: a.name, detail: `捜査${a.early}のあとに見抜いた` });
+    const exact = accusations.filter((a) => a.guestId === c.culpritId && a.treasureId === c.treasureId);
+    if (exact.length === 1) highlights.push({ title: "ただひとりの完全解決", name: exact[0].name, detail: "怪盗も盗品も当てた" });
     const result: FinaleResult = {
       culpritId: c.culpritId,
       treasureId: c.treasureId,
       notebooks,
+      highlights,
       ...(insider ? { insider } : {}),
       accusations: accusations.filter((x) => x.playerId !== this.insiderId),
       finalScores: [...this.players.values()]

@@ -652,3 +652,9 @@ html.big-text .layout { grid-template-columns: 1fr 320px; }
 .sound-ctl .text-btn { font-weight: 700; }
 .sound-ctl .text-btn.on { background: var(--gold); color: #24160c; }
 .join-row .join { white-space: nowrap; }
+/* 結末: 名場面 */
+.highlights { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.hl { flex: 0 1 240px; padding: 10px 12px; background: linear-gradient(180deg, #f3e9cf, #e3d2a8); color: var(--paper-ink); border: 1px solid #b08a3a; text-align: center; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+.hl-title { font-size: 0.8em; color: #6a1630; letter-spacing: 0.1em; }
+.hl-name { font-size: 1.25em; font-weight: 700; margin: 2px 0; }
+.hl-detail { color: #5a4a38; }
