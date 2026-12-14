@@ -302,7 +302,7 @@ export const LEVEL_SCHEDULE: Record<Difficulty, Level[]> = {
 export type Phase =
   | { kind: "lobby" }
   | { kind: "intro"; endsAt: number; notice: string }
-  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number }
+  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean }
   | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };
@@ -373,6 +373,7 @@ export type ClientMsg =
   | { t: "settings"; difficulty?: Difficulty; insider?: boolean } // 部屋主が難しさ・内通者モードを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
+  | { t: "reading"; round: number } // 初めてのミニゲームで遊び方カードを開いた(サーバーがそのラウンドの時間を延ばす)
   | { t: "tip"; to: string; guestId: number } // 捜査結果の画面で、ほかの探偵に「○○は怪盗ではない」とメモを渡す(嘘でもよい)
   | { t: "accuse"; guestId: number; treasureId: number; insiderVote?: string } // insiderVote: 内通者だと思う人(内通者モードのみ)。 告発の時間、または捜査結果の画面(早期告発)で送る
   | { t: "rematch" };

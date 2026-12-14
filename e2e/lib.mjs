@@ -15,9 +15,20 @@ export async function openBrowser() {
   return chromium.launch(opts);
 }
 
-/** 別々の人として新しいページを作る。画面上のエラーは errs に集める。 */
-export async function newPlayer(browser, errs, label, viewport = { width: 1280, height: 800 }) {
+/** 遊び方カードを出すミニゲームの一覧(client/src/howto.ts を見る代わりに、ここでは全部まとめて「見た」にする) */
+const ALL_KINDS = ["testimony", "fingerprint", "cipher", "camera", "safe", "footprints", "wiring", "seating", "clock", "password", "spotdiff", "missing", "gems", "jigsaw", "shadow", "perfume"];
+
+/**
+ * 別々の人として新しいページを作る。画面上のエラーは errs に集める。
+ * 既定では「はじめての方へ」とミニゲームの遊び方カードを見たことにする(fresh: true で初めての人)。
+ */
+export async function newPlayer(browser, errs, label, viewport = { width: 1280, height: 800 }, { fresh = false } = {}) {
   const ctx = await browser.newContext({ viewport });
+  if (!fresh)
+    await ctx.addInitScript((kinds) => {
+      localStorage.setItem("km.guideSeen", "1");
+      localStorage.setItem("km.howtoSeen", JSON.stringify(kinds));
+    }, ALL_KINDS);
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(`[${label}] ${e.message}`));
   p.on("console", (m) => {

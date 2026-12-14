@@ -325,6 +325,5 @@ export function generatePassword(rng: Rng, level: Level = 2): Generated<Password
     puzzle: { kind: "password", slots, colors },
     answer: code.join("-"),
     feedback: (g) => passwordFeedback(code, parse(g)),
-    wrongPenaltyMs: 3000, // 何度も試すゲームなので軽め
   };
 }

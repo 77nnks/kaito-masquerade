@@ -130,7 +130,7 @@ export function perfume(root: HTMLElement, p: PerfumePuzzle, send: (a: string) =
     bases.append(row);
   });
   root.append(stage, bases, submit);
-  const st = status(root, "＋/−で滴数を決めて「調合する」。まちがえると3秒加算されます。");
+  const st = status(root, "＋/−で滴数を決めて「調合する」。まちがえると5秒加算されます。");
   submit.addEventListener("click", () => send(drops.join(",")));
   render();
   return {

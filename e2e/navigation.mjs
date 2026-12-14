@@ -46,6 +46,25 @@ export async function run() {
     await B.click(".practice"); await B.click('.practice-game[data-k="cipher"]'); await B.waitForTimeout(1000); await B.click(".back"); await B.waitForTimeout(300);
     check(!!(await B.$(".title-screen")), "練習モードからタイトルに戻る");
     check(!(await B.evaluate(() => document.body.classList.contains("danger"))), "残り時間の赤い表示が残らない");
+
+    // 初めての人: 「はじめての方へ」が開き、初めてのミニゲームでは遊び方カードが出る
+    const C = await newPlayer(browser, errs, "C", undefined, { fresh: true });
+    await C.goto(URL); await C.waitForSelector(".guide-screen");
+    await shot(C, "03-guide");
+    check(true, "初めて起動すると「はじめての方へ」が開く");
+    await C.click(".back"); await C.waitForSelector(".title-screen");
+    await C.click(".practice"); await C.click('.practice-game[data-k="safe"]');
+    await C.waitForSelector(".howto");
+    await shot(C, "04-howto");
+    check(!(await C.$(".mg-intro, .safe")), "遊び方カードを閉じるまでミニゲームは始まらない");
+    await C.click(".howto-start"); await C.waitForTimeout(3500);
+    check(!(await C.$(".howto")), "「始める」で遊び方カードが閉じる");
+    await C.click(".howto-btn"); await C.waitForSelector(".howto-overlay");
+    check(true, "ミニゲーム中も「? 遊び方」で見直せる");
+    await C.click(".howto-overlay .howto-start"); await C.waitForTimeout(300);
+    check(!(await C.$(".howto-overlay")), "見直したカードを閉じられる");
+    await C.click(".again"); await C.waitForTimeout(800);
+    check(!(await C.$(".howto")), "2回目は遊び方カードが出ない");
   } finally {
     await browser.close();
   }

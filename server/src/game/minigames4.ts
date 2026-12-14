@@ -93,6 +93,5 @@ export function generatePerfume(rng: Rng, level: Level = 2): Generated<PerfumePu
       // 見た目の色が見本と同じなら正解(割合がちがっても、丸めた色が同じになることがある)
       return d.length === n && d.some((x) => x > 0) && mixPerfume(bases, d) === target;
     },
-    wrongPenaltyMs: 3000,
   };
 }
