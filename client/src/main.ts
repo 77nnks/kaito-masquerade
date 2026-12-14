@@ -3,6 +3,7 @@ import { judgeFinale, myTitle, noteKind, setMyTitle, stats, unlocked } from "./a
 import { AVATAR_COUNT, AVATAR_LABEL } from "../../shared/src/protocol";
 import { avatarHtml, myAvatar, setMyAvatar } from "./avatars";
 import "./style.css";
+import { fitToWindow, growToFit } from "./fit";
 import {
   CLUE_LABEL,
   GLOVES_LABEL,
@@ -120,6 +121,7 @@ const state: State = {
 };
 
 const app = document.getElementById("app")!;
+fitToWindow();
 let screenKey = "";
 
 // ---------------- 館の背景 ----------------
@@ -1038,6 +1040,7 @@ function practiceScreen(): HTMLElement {
         // 練習ではほかの探偵はいないので、待っている旨の文を消す
         area.querySelectorAll<HTMLElement>(".mg-status").forEach((x) => (x.textContent = (x.textContent ?? "").replace(/\s*ほかの探偵を待っています…?/, "")));
       });
+      growToFit(area);
     });
   };
   list.querySelectorAll<HTMLButtonElement>(".practice-game").forEach((b) => b.addEventListener("click", () => play(b.dataset.k as MinigameKind)));
@@ -1123,6 +1126,7 @@ function mountStage(stage: HTMLElement) {
               minigame = mountMinigame(area, puzzle, state.guests, (answer, elapsedMs) =>
                 state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
               );
+              growToFit(area);
             }, () => state.conn?.send({ t: "reading", round: p.round })),
           900,
         );

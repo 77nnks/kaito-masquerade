@@ -44,7 +44,15 @@ export async function newPlayer(browser, errs, label, viewport, { fresh = false 
 }
 
 export function shooter(prefix) {
-  return (p, name) => p.screenshot({ path: join(SHOTDIR, `${prefix}-${name}.png`) });
+  return async (p, name) => {
+    await p.screenshot({ path: join(SHOTDIR, `${prefix}-${name}.png`) });
+    // 窓からはみ出してスクロールが出ていないか(出ていれば知らせる。止めはしない)
+    const over = await p.evaluate(() => {
+      const d = document.documentElement;
+      return Math.max(0, d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth);
+    });
+    if (over > 1) console.log(`  ⚠ ${prefix}-${name}: 窓から ${over}px はみ出しています`);
+  };
 }
 
 export function check(cond, msg) {
