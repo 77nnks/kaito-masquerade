@@ -1127,3 +1127,14 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .gem-sample { text-align: center; background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 12px 14px; max-width: 200px; }
 .gem-sample-label { color: var(--gold-hi); font-weight: 700; margin-bottom: 4px; }
 .gem-sample p { margin: 6px 0 0; }
+
+/* 諦める */
+.giveup-btn { margin-left: auto; background: none; border: 1px solid rgba(214, 48, 74, 0.6); color: #f3a6b4; border-radius: 999px; padding: 2px 14px; font: inherit; font-size: 0.85em; cursor: pointer; clip-path: none; }
+.giveup-btn:hover { background: rgba(214, 48, 74, 0.15); }
+.giveup-btn.armed { background: var(--red); color: #fff; border-color: var(--red); }
+.mg-head .giveup-btn + .howto-btn { margin-left: 0; }
+.mg-head .giveup-btn { align-self: center; }
+.mg-area.gave-up { position: relative; }
+.mg-area.gave-up > *:not(.giveup-cover) { pointer-events: none; filter: grayscale(0.7) brightness(0.55); }
+.giveup-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5; }
+.giveup-cover p { background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 16px 26px; font-size: 1.15em; max-width: 80%; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }

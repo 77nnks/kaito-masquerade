@@ -118,7 +118,11 @@ interface Submission {
   solved: boolean;
   timeMs: number;
   penaltyMs: number;
+  gaveUp?: boolean; // 諦めた(時間切れと同じ扱い)
 }
+
+/** 解いたか諦めたかで、もうこのラウンドを待たなくてよい */
+const finished = (s: Submission | undefined) => !!s && (s.solved || !!s.gaveUp);
 
 const EVENT_AFTER_ROUND = 2;
 
@@ -301,6 +305,9 @@ export class Game {
       case "answer":
         this.onAnswer(p, msg.round, msg.answer, msg.elapsedMs);
         break;
+      case "giveUp":
+        this.onGiveUp(p, msg.round);
+        break;
       case "reading":
         this.extendForHowTo(msg.round);
         break;
@@ -430,7 +437,7 @@ export class Game {
   private onAnswer(p: Player, round: number, given: number | string, elapsedMs: number) {
     if (this.phase.kind !== "minigame" || this.phase.round !== round || this.answer === null) return;
     const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
-    if (sub.solved) return;
+    if (sub.solved || sub.gaveUp) return;
     const gen = this.gen;
     const correct = gen?.check ? gen.check(given) : checkAnswer(this.answer, given);
     if (correct) {
@@ -451,14 +458,26 @@ export class Game {
     }
   }
 
+  /** 諦める: 時間切れと同じ扱い(得点なし・うわさ話)。全員が解くか諦めると早く終わる */
+  private onGiveUp(p: Player, round: number) {
+    if (this.phase.kind !== "minigame" || this.phase.round !== round) return;
+    const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
+    if (sub.solved || sub.gaveUp) return;
+    sub.gaveUp = true;
+    this.submissions.set(p.id, sub);
+    this.broadcastRoom();
+    // 諦めただけでは、まだ解いている人の残り時間は縮めない
+    this.checkEarlyEnd();
+  }
+
   /**
-   * 人間が全員解いたら、CPUを待たずに早送りする(1人モードの待ち時間をなくす)。
+   * 人間が全員解いたら(または諦めたら)、CPUを待たずに早送りする(1人モードの待ち時間をなくす)。
    * CPUの解答時間は最初に決めてあるので、順位は待った場合と同じになる。
    */
   private fastForwardCpus(): boolean {
     if (this.phase.kind !== "minigame" || this.flushing) return false;
     const humans = [...this.players.values()].filter((p) => p.connected && !p.cpu);
-    if (humans.length === 0 || !humans.every((p) => this.submissions.get(p.id)?.solved)) return false;
+    if (humans.length === 0 || !humans.every((p) => finished(this.submissions.get(p.id)))) return false;
     if (this.cpus().length === 0) return false;
     const round = this.phase.round;
     this.flushing = true;
@@ -492,7 +511,7 @@ export class Game {
     if (ph.kind !== "minigame" || ph.lastSpurt) return;
     const active = [...this.players.values()].filter((p) => p.connected);
     if (active.length < 2) return;
-    const left = active.filter((p) => !this.submissions.get(p.id)?.solved);
+    const left = active.filter((p) => !finished(this.submissions.get(p.id)));
     if (left.length !== 1 || left[0].cpu) return;
     const remain = ph.endsAt - this.io.now();
     // 遊び方カードを読んでいる人がいたラウンドは、読む時間のぶん長めに残す
@@ -508,7 +527,7 @@ export class Game {
     const active = [...this.players.values()].filter((p) => p.connected);
     if (active.length === 0) return;
     if (this.fastForwardCpus()) return;
-    if (this.phase.kind === "minigame" && active.every((p) => this.submissions.get(p.id)?.solved)) this.endRound();
+    if (this.phase.kind === "minigame" && active.every((p) => finished(this.submissions.get(p.id)))) this.endRound();
     else if (this.phase.kind === "accusation" && active.every((p) => this.accusations.has(p.id))) this.finish();
     else if (
       (this.phase.kind === "intro" || this.phase.kind === "roundResult") &&
@@ -538,7 +557,7 @@ export class Game {
       if (kind === "rumor" && this.rules.tutorial) kind = "witness";
       const points = sub.solved ? RANK_POINTS[i] ?? 0 : 0;
       p.score += points;
-      return { playerId: p.id, name: p.name, solved: sub.solved, timeMs: sub.timeMs, points, clueKind: kind };
+      return { playerId: p.id, name: p.name, solved: sub.solved, ...(sub.gaveUp ? { gaveUp: true } : {}), timeMs: sub.timeMs, points, clueKind: kind };
     });
 
     // 試合のなかほど(2ラウンド目の後)に、全員へ同じ幕間の出来事
@@ -771,6 +790,7 @@ export class Game {
       earlyAccused: [...this.early].map(([playerId, e]) => ({ playerId, round: e.round })),
       insiderMode: this.insiderMode,
       solvedIds: this.phase.kind === "minigame" ? [...this.submissions].filter(([, s]) => s.solved).map(([id]) => id) : [],
+      gaveUpIds: this.phase.kind === "minigame" ? [...this.submissions].filter(([, s]) => s.gaveUp).map(([id]) => id) : [],
       readyIds: [...this.ready],
       difficulty: this.difficulty,
       serverTime: this.io.now(),

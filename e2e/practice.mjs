@@ -41,6 +41,15 @@ export async function run() {
         await openPractice();
       }
     }
+    // 諦めるボタン: 1回目は確認、2回目で諦めて操作できなくなる
+    await page.click(`.practice-game[data-k="gems"]`);
+    await page.waitForSelector(".mg-area .mg-intro", { timeout: 15000 });
+    await page.click(".giveup-btn");
+    check((await page.textContent(".giveup-btn")).includes("本当に"), "諦めるは2回押して決める");
+    await page.click(".giveup-btn");
+    await page.waitForSelector(".giveup-cover");
+    await shot(page, "giveup");
+    check(!(await page.$(".giveup-btn")), "諦めたあとはボタンが消える");
     if (failures.length) throw new Error(failures.join("\n"));
   } finally {
     await browser.close();

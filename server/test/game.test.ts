@@ -782,6 +782,41 @@ describe("ゲームの進行", () => {
     expect([...times].sort((x, y) => x - y)).toEqual(times);
   });
 
+  it("諦める: 時間切れと同じ扱いで、全員が解くか諦めると結果へ進む", () => {
+    const { game, advance, last } = setup({ minigameMs: 90_000 });
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const ph0 = game._debug.phase;
+    if (ph0.kind !== "minigame") throw new Error("minigameではない");
+    game.handle(a, { t: "giveUp", round: 1 });
+    expect(last(b, "room")?.gaveUpIds).toEqual([a]);
+    // 諦めたあとの答えは受け付けない。もう1人の残り時間は縮まない
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 3000 });
+    expect(last(a, "answerResult")).toBeUndefined();
+    const ph = game._debug.phase;
+    if (ph.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph.endsAt).toBe(ph0.endsAt);
+    game.handle(b, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 5000 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    const res = last(a, "roundResult")!;
+    expect(res.ranking[0]).toMatchObject({ name: "友達", solved: true, clueKind: "decisive" });
+    expect(res.ranking[1]).toMatchObject({ name: "のん", solved: false, gaveUp: true, points: 0, clueKind: "rumor" });
+  });
+
+  it("1人モード: 諦めるとCPUを待たずに結果へ進む", () => {
+    const { game, last } = setup();
+    const me = game.join("のん") as string;
+    game.addCpu("ミナト", 0.3);
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
+    game.handle(me, { t: "giveUp", round: 1 });
+    expect(game._debug.phase.kind).toBe("roundResult");
+    expect(last(me, "roundResult")!.ranking.find((r) => r.name === "のん")).toMatchObject({ solved: false, gaveUp: true, points: 0 });
+  });
+
   it("2人以上で最後の1人になると、残り時間が20秒に縮む", () => {
     const { game, advance, last } = setup({ minigameMs: 90_000 });
     const a = game.join("のん") as string;
