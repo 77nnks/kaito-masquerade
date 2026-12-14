@@ -15,7 +15,8 @@
 
 ```
 shared/src/protocol.ts   通信メッセージの型(クライアントとサーバーで共有)
-shared/src/cases.ts      1人モードの事件ファイル(物語とライバルの強さ)
+shared/src/cases.ts      1人モードの事件ファイル10件(物語・ライバルの強さ・特別ルール)
+shared/src/achievements.ts 実績と称号の一覧(16個)
 server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
   src/game/game.ts       1部屋分の進行(ロビー→開幕→捜査×4→告発→結末)、難しさの段階
@@ -23,6 +24,7 @@ server/                  Cloudflare Worker と Durable Object
   src/game/minigames.ts  ミニゲームの問題生成(最初の6種類)と段階(★1～3)ごとの調整
   src/game/minigames2.ts 追加の4種類(配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉)
   src/game/minigames3.ts 絵で解く4種類(展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画)
+  src/game/minigames4.ts 影絵合わせ / 香水の調合
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
 client/                  Tauri アプリ
@@ -31,6 +33,9 @@ client/                  Tauri アプリ
   src/minigames.ts       証言の食い違い / 指紋照合 / 暗号解読 / 防犯カメラの記憶 / 金庫破り / 足跡をたどれ
   src/minigames2.ts      配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉
   src/minigames3.ts      展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画
+  src/minigames4.ts      影絵合わせ / 香水の調合
+  src/avatars.ts         探偵の顔(8種類)
+  src/achievements.ts    実績の判定と記録(localStorage)
   src/items.ts           絵で解くミニゲームの品・宝石・肖像画の絵(パラメータから描く)
   src/music.ts           BGM(合成。manifest.json の bgm-* で差し替え可)
   src/guests.ts          招待客12人の影絵(推理の特徴は必ず見える位置に描く)
@@ -80,9 +85,9 @@ npm run typecheck
 
 ## 試作の範囲と今後
 
-試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム14種類(毎回4本を選んで4ラウンド、難しさ3段階)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む、1人モード(事件ファイル5件)。
+試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム16種類(毎回4本を選んで4ラウンド、難しさ3段階)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む、1人モード(事件ファイル5件、のちに10件)。
 
-その後、予告状・正体を明かす演出・CPUのつぶやき・幕間の出来事・早期告発・メモ渡し・内通者モード・ミニゲームの練習を追加。
+その後、予告状・正体を明かす演出・CPUのつぶやき・幕間の出来事・早期告発・メモ渡し・内通者モード・ミニゲームの練習・探偵の顔・実績と称号・ミニゲーム2本(計16本)・事件ファイル6〜10を追加。
 
 絵や効果音を画像生成・録音に差し替える手順とプロンプトは `docs/art-prompts.md` にあります。
 
