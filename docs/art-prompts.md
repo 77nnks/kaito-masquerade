@@ -127,3 +127,23 @@
 | `go` | 捜査開始 | 0.6秒 |
 | `clue` | 手がかりを受け取る | 0.8秒 |
 | `reveal` | 犯人の仮面がはがれる | 1.5秒 |
+
+## 追加の素材(2026-12-14)
+
+ChatGPT で描き、`scripts/new-art.py` で切り分けています。
+
+| キー | ファイル | 使う場所 | 作り方 |
+|---|---|---|---|
+| `avatar-0`〜`avatar-7` | img/avatar-*.webp(256×256) | 探偵の顔(タイトルで選ぶ・上の帯・控えの間・結果・結末) | 4列×2行の1枚絵を切り分け |
+| `obj-0`〜`obj-15` | img/obj-*.webp(256×256、透過) | 影絵合わせの選択肢 | 4列×4行の1枚絵を切り分け |
+| `shadow-<キー>` | img/shadow-*.webp | 影絵合わせの影 | 品の形を黒く塗りつぶしたもの。名前は品の番号と別(`SHADOW_KEYS`) |
+| `perfume-bottle` | img/perfume-bottle.webp(384×384、透過) | 香水の調合 | 白い瓶を描かせ、ゲーム側で色をつける |
+
+### avatar(探偵の顔)
+Character sheet of 8 detective player avatars, exact grid of 4 columns and 2 rows, elegant shadow-puppet silhouette, 1920s masquerade ball. Each detective is a head-and-shoulders bust, pure near-black silhouette with a small colored domino eye mask, on a round glowing backdrop of its own color (crimson, teal, gold, pink, orange, violet, ice blue, green). Background deep velvet purple (#1f1229). No text.
+
+### obj(影絵合わせの品)
+Transparent background sprite sheet of 16 antique objects, exact 4×4 grid (teapot, candelabra, violin, pocket watch, grand piano, crown, globe, umbrella, rocking horse, bird cage, top hat with cane, sailing ship model, gramophone, chess knight, hourglass, ornate key). Each with a distinctive outline. Rich painted illustration, gold, burgundy and teal. No text.
+
+### perfume-bottle(香水の瓶)
+A single ornate crystal perfume bottle, front view, transparent background. Glass and liquid in pure white and light grey only, with crisp dark grey outlines (the game tints it).

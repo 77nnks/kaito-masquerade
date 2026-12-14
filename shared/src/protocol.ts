@@ -13,6 +13,7 @@ export interface Guest {
   height: Height;
   gloves: Gloves;
   perfume: Perfume;
+  maskHistory?: MaskColor[]; // 変装ルールのとき、捜査ごとの仮面の色(捜査1から順に)
 }
 
 export interface Treasure {
@@ -46,7 +47,9 @@ export type MinigameKind =
   | "spotdiff"
   | "missing"
   | "gems"
-  | "jigsaw";
+  | "jigsaw"
+  | "shadow"
+  | "perfume";
 
 // --- ミニゲームの問題(正解は含まない) ---
 
@@ -244,7 +247,29 @@ export type Puzzle =
   | SpotDiffPuzzle
   | MissingPuzzle
   | GemsPuzzle
-  | JigsawPuzzle;
+  | JigsawPuzzle
+  | ShadowPuzzle
+  | PerfumePuzzle;
+
+/** 影絵合わせ: 重なった影(どの品の影かは見た目だけで判断する)から、影を作っている品をすべて選ぶ */
+export interface ShadowPuzzle {
+  kind: "shadow";
+  /** 影の画像のキー(品の番号とは別の名前)と置き方。x,y は 0～1、rot は度 */
+  shadows: { key: string; x: number; y: number; rot: number; flip: boolean; scale: number }[];
+  options: number[]; // 選択肢の品の番号(SHADOW_ITEM_LABEL)
+  count: number; // 選ぶ数
+}
+
+/** 香水の調合: 元の香水を何滴ずつ混ぜると、見本と同じ色になるか */
+export interface PerfumePuzzle {
+  kind: "perfume";
+  bases: string[]; // 元の香水の色(#rrggbb)
+  target: string; // 見本の色
+  maxDrops: number; // 1本あたりの最大の滴数
+}
+
+/** 影絵合わせの品(絵は img/obj-<番号>.webp) */
+export const SHADOW_ITEM_LABEL = ["ティーポット", "燭台", "バイオリン", "懐中時計", "グランドピアノ", "王冠", "地球儀", "こうもり傘", "木馬", "鳥かご", "シルクハット", "帆船の模型", "蓄音機", "チェスのナイト", "砂時計", "鍵"];
 
 // --- ロビー・進行 ---
 
@@ -255,7 +280,13 @@ export interface PlayerInfo {
   isHost: boolean;
   score: number;
   cpu: boolean; // 1人モードのライバル探偵
+  avatar: number; // 探偵の顔(0～AVATAR_COUNT-1)
+  title?: string; // 称号(shared/src/achievements.ts の id)
 }
+
+/** 探偵の顔の種類。絵は client/public/assets/img/avatar-<番号>.webp */
+export const AVATAR_COUNT = 8;
+export const AVATAR_LABEL = ["鹿撃ち帽の探偵", "クローシュ帽の婦人", "片眼鏡の紳士", "リボンの少女", "虫眼鏡の少年", "羽根飾りの貴婦人", "シルクハットの紳士", "丸眼鏡の家政婦"];
 
 /** 難しさ(部屋全体の設定)と、ラウンドごとの段階(1～3) */
 export type Difficulty = "easy" | "normal" | "hard";
@@ -337,7 +368,7 @@ export type ServerMsg =
 // --- クライアント → サーバー ---
 
 export type ClientMsg =
-  | { t: "hello"; name: string; playerId?: string }
+  | { t: "hello"; name: string; playerId?: string; avatar?: number; title?: string }
   | { t: "start"; difficulty?: Difficulty }
   | { t: "settings"; difficulty?: Difficulty; insider?: boolean } // 部屋主が難しさ・内通者モードを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
@@ -366,6 +397,8 @@ export const MINIGAME_LABEL: Record<MinigameKind, string> = {
   missing: "消えた品",
   gems: "宝石の鑑定",
   jigsaw: "破れた肖像画",
+  shadow: "影絵合わせ",
+  perfume: "香水の調合",
 };
 
 export const SHOE_LABEL: Record<ShoeKind, string> = {

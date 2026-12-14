@@ -662,3 +662,103 @@ html.big-text .layout { grid-template-columns: 1fr 320px; }
 .leave-btn { padding: 4px 12px; font-size: 0.8em; clip-path: none; border-radius: 4px; white-space: nowrap; }
 .leave-btn.armed { background: #8c1f3a; border-color: #c0485f; color: #fff; }
 .lobby-leave { margin-top: 10px; font-size: 0.85em; padding: 4px 14px; }
+
+/* ---- 探偵の顔 ---- */
+.avatar {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  vertical-align: middle;
+  margin-right: 6px;
+  box-shadow: 0 0 0 2px var(--av, #888), 0 1px 4px rgba(0, 0, 0, 0.5);
+  background: #1f1229;
+}
+.avatar-none {
+  background: radial-gradient(circle at 50% 40%, var(--av) 0 55%, #1f1229 56%);
+}
+.avatar-pick-label { font-size: 0.9em; color: var(--muted); margin-bottom: 4px; }
+.avatar-pick { display: grid; grid-template-columns: repeat(8, auto); gap: 6px; margin-bottom: 12px; justify-content: start; }
+.av-btn { padding: 2px; border-radius: 50%; background: transparent; border: 2px solid transparent; line-height: 0; }
+.av-btn .avatar { margin: 0; box-shadow: none; opacity: 0.55; transition: opacity 0.15s, transform 0.15s; }
+.av-btn:hover .avatar { opacity: 0.9; }
+.av-btn.selected { border-color: #f2d27a; }
+.av-btn.selected .avatar { opacity: 1; transform: scale(1.06); }
+.who-cell { white-space: nowrap; }
+.final-scores li .avatar { margin-right: 8px; }
+.winner .winner-face { margin-right: 12px; box-shadow: 0 0 0 3px #f2d27a, 0 0 18px rgba(242, 210, 122, 0.6); }
+.chatter .avatar { margin-right: 6px; }
+.lobby-players li { display: flex; align-items: center; gap: 4px; }
+.players li { display: inline-flex; align-items: center; }
+.players li .avatar { margin: -3px 5px -3px -6px; }
+
+/* ---- 実績と称号 ---- */
+.ach-screen { max-width: 1040px; margin: 0 auto; padding: 24px; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+.ach-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  text-align: left; padding: 12px 14px; min-height: 78px;
+  background: rgba(20, 10, 28, 0.85); border: 1px solid rgba(217, 180, 90, 0.35); color: var(--ink, #f4ead7);
+}
+.ach-card b { color: var(--gold); font-size: 1.02em; }
+.ach-card small { color: #d9cfe4; line-height: 1.4; }
+.ach-card.locked { opacity: 0.78; border-style: dashed; cursor: default; }
+.ach-card.locked b { color: #b9adc8; }
+.ach-card.got:hover { border-color: var(--gold); }
+.ach-card.selected { border: 2px solid #f2d27a; box-shadow: 0 0 14px rgba(242, 210, 122, 0.45); }
+.ach-card.selected::after { content: "使用中"; position: absolute; top: 8px; right: 10px; font-size: 0.75em; color: #1a1020; background: #f2d27a; padding: 1px 6px; }
+.ach-date { font-size: 0.75em; color: #b9adc8; margin-top: auto; }
+.title-badge { color: #f2d27a; margin-right: 4px; font-size: 0.82em; }
+.ach-toast {
+  position: fixed; right: 22px; bottom: 22px; z-index: 60; max-width: 340px;
+  background: #241433; border: 2px solid #f2d27a; padding: 14px 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  animation: ach-in 0.4s ease-out; transition: opacity 0.5s, transform 0.5s;
+}
+.ach-toast.out { opacity: 0; transform: translateY(12px); }
+.ach-head { font-weight: bold; color: #f2d27a; letter-spacing: 0.1em; margin-bottom: 6px; }
+.ach-item { display: flex; flex-direction: column; margin-bottom: 6px; }
+.ach-item small { color: #e6dcef; }
+@keyframes ach-in { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+
+/* ---- 事件ファイルの特別ルール・変装 ---- */
+.case-rule { color: #ffd98a; border-left: 3px solid #f2d27a; padding-left: 8px; margin: 4px 0; text-align: left; }
+.case-rule-lead { color: #ffe3a3; background: rgba(60, 20, 40, 0.75); border: 1px solid #f2d27a; padding: 8px 12px; }
+.mask-hist { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+.mh { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); }
+.mh-red { background: #d6304a; }
+.mh-blue { background: #3a7bd5; }
+.mh-gold { background: #e0b23c; }
+.mh-green { background: #3fae6a; }
+
+/* ---- 影絵合わせ ---- */
+.shadow-wall {
+  position: relative; height: 210px; margin: 8px auto; max-width: 680px;
+  background: radial-gradient(ellipse at 50% 45%, #f6e7c4 0%, #e3c98f 55%, #8a6a3a 100%);
+  border: 3px solid #5a3a1e; box-shadow: inset 0 0 40px rgba(60, 30, 10, 0.6);
+  overflow: hidden;
+}
+.shadow-piece { position: absolute; width: 170px; height: 170px; filter: brightness(0) opacity(0.88); pointer-events: none; }
+.shadow-none { display: grid; place-items: center; background: #111; color: #555; border-radius: 50%; filter: none; }
+.shadow-wall.solved { box-shadow: inset 0 0 40px rgba(60, 30, 10, 0.6), 0 0 0 3px var(--ok); }
+.shadow-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0; }
+.shadow-opt small { font-size: 0.78em; white-space: nowrap; }
+.shadow-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; min-width: 84px; background: rgba(20, 10, 28, 0.85); border: 2px solid rgba(217, 180, 90, 0.35); }
+.shadow-opt small { color: #f4ead7; }
+.shadow-opt.marked { border-color: #f2d27a; background: rgba(90, 60, 20, 0.85); box-shadow: 0 0 12px rgba(242, 210, 122, 0.5); }
+.obj-img { object-fit: contain; display: block; }
+.obj-none { display: grid; place-items: center; font-size: 11px; color: #ddd; background: #333; }
+
+/* ---- 香水の調合 ---- */
+.perfume-stage { display: flex; justify-content: center; gap: 48px; margin: 10px 0; }
+.perfume-target, .perfume-mix { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 18px; background: rgba(20, 10, 28, 0.8); border: 1px solid rgba(217, 180, 90, 0.4); }
+.pf-label { color: var(--gold); font-weight: bold; letter-spacing: 0.1em; }
+.perfume-stage.solved .perfume-mix { border-color: var(--ok); box-shadow: 0 0 14px rgba(80, 200, 140, 0.5); }
+.bottle { position: relative; display: inline-block; background: var(--liq); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.bottle img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.bottle-none { border-radius: 40% 40% 30% 30%; border: 2px solid #ccc; }
+.perfume-bases { display: flex; justify-content: center; gap: 22px; margin: 8px 0 12px; }
+.pf-base { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: rgba(20, 10, 28, 0.8); border: 1px solid rgba(217, 180, 90, 0.35); }
+.pf-ctrl { display: flex; align-items: center; gap: 8px; }
+.pf-ctrl button { width: 34px; height: 34px; padding: 0; font-size: 20px; line-height: 1; }
+.pf-count { min-width: 3em; text-align: center; color: #fff; font-size: 1.1em; }

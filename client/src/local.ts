@@ -1,4 +1,6 @@
 // 1人モード: サーバーを使わず、同じゲームロジックを手元で動かす
+import { myTitle } from "./achievements";
+import { myAvatar } from "./avatars";
 import type { CaseFileDef } from "../../shared/src/cases";
 import type { ClientMsg, ServerMsg } from "../../shared/src/protocol";
 import { Game } from "../../server/src/game/game";
@@ -28,8 +30,9 @@ export class LocalConnection {
       newId: () => `local-${++seq}`,
     });
     this.game = game;
-    this.playerId = game.join(this.name) as string;
+    this.playerId = game.join(this.name, undefined, myAvatar(), myTitle()) as string;
     for (const r of this.caseDef.rivals) game.addCpu(r.name, r.skill);
+    if (this.caseDef.rules) game.setRules(this.caseDef.rules);
     this.onStatus("open");
     game.resendState(this.playerId);
     game.handle(this.playerId, { t: "start", difficulty: this.caseDef.difficulty });

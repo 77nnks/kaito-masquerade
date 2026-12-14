@@ -12,9 +12,11 @@ import type {
   RoundRanking,
   ServerMsg,
 } from "../../../shared/src/protocol";
-import { EARLY_BONUS, INSIDER_MIN_PLAYERS, MINIGAME_LABEL, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { AVATAR_COUNT, EARLY_BONUS, INSIDER_MIN_PLAYERS, MINIGAME_LABEL, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { ACHIEVEMENT_IDS } from "../../../shared/src/achievements";
 import { accuseLine, earlyLine, roundLine } from "./chatter";
-import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
+import type { CaseRules } from "../../../shared/src/cases";
+import { type CaseFile, type Knowledge, changeMasks, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge, startMaskHistory } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
@@ -58,8 +60,10 @@ export const ALL_MINIGAMES: MinigameKind[] = [
   "missing",
   "gems",
   "jigsaw",
+  "shadow",
+  "perfume",
 ];
-export const ROUNDS_PER_GAME = 4; // 14本の中から毎回ちがう4本を選ぶ
+export const ROUNDS_PER_GAME = 4; // 16本の中から毎回ちがう4本を選ぶ
 /** 文章を読んで解くミニゲーム。1ゲームに1本までにする */
 export const TEXT_MINIGAMES: MinigameKind[] = ["testimony", "seating", "clock", "cipher"];
 
@@ -90,6 +94,8 @@ interface Player {
   clues: Clue[];
   knowledge: Knowledge;
   cpu?: { skill: number }; // 1人モードのライバル探偵(0～1、高いほど速く正確)
+  avatar: number;
+  title?: string;
 }
 
 interface Submission {
@@ -126,6 +132,7 @@ export class Game {
   private difficulty: Difficulty = "normal";
   private gen: Generated<Puzzle> | null = null;
   private cpuTimers: (() => void)[] = [];
+  private rules: CaseRules = {};
 
   constructor(
     readonly roomCode: string,
@@ -146,12 +153,16 @@ export class Game {
   // ---- 接続 ----
 
   /** hello を受けたときに呼ぶ。参加できたらプレイヤーIDを返す。送信の準備ができたら resendState を呼ぶこと */
-  join(name: string, requestedId?: string): string | { error: string } {
+  join(name: string, requestedId?: string, avatar?: number, title?: string): string | { error: string } {
     const trimmed = name.trim().slice(0, 16) || "名無しの探偵";
+    const face = validAvatar(avatar);
+    const badge = typeof title === "string" && ACHIEVEMENT_IDS.has(title) ? title : undefined;
     if (requestedId && this.players.has(requestedId)) {
       const p = this.players.get(requestedId)!;
       p.connected = true;
       p.name = trimmed;
+      if (face !== null) p.avatar = face;
+      p.title = badge;
       return p.id;
     }
     if (this.phase.kind !== "lobby") {
@@ -172,6 +183,8 @@ export class Game {
       score: 0,
       clues: [],
       knowledge: newKnowledge(),
+      avatar: face ?? this.freeAvatar(),
+      title: badge,
     };
     this.players.set(p.id, p);
     return p.id;
@@ -213,9 +226,18 @@ export class Game {
       clues: [],
       knowledge: newKnowledge(),
       cpu: { skill: Math.max(0, Math.min(1, skill)) },
+      avatar: this.freeAvatar(),
     });
     this.broadcastRoom();
     return id;
+  }
+
+  /** まだ誰も使っていない顔(全部使われていれば乱数で選ぶ) */
+  private freeAvatar(): number {
+    const used = new Set([...this.players.values()].map((p) => p.avatar));
+    const free = [...Array(AVATAR_COUNT).keys()].filter((i) => !used.has(i));
+    const pool = free.length ? free : [...Array(AVATAR_COUNT).keys()];
+    return pool[Math.floor(this.io.rng() * pool.length)];
   }
 
   private cpus(): Player[] {
@@ -303,9 +325,19 @@ export class Game {
     this.broadcastRoom();
   }
 
+  /** 1人モードの事件ファイルの特別ルール(待合室でのみ変えられる) */
+  setRules(rules: CaseRules) {
+    if (this.phase.kind === "lobby") this.rules = { ...rules };
+  }
+
+  private get minigameMs(): number {
+    return this.rules.minigameMs ?? this.timings.minigameMs;
+  }
+
   private startGame() {
     this.caseFile = generateCase(this.io.rng);
-    this.rounds = pickRounds(this.io.rng);
+    if (this.rules.disguise) startMaskHistory(this.caseFile);
+    this.rounds = pickRounds(this.io.rng, this.rules.pictureOnly ? ALL_MINIGAMES.filter((g) => !TEXT_MINIGAMES.includes(g)) : ALL_MINIGAMES);
     for (const p of this.players.values()) {
       p.score = 0;
       p.clues = [];
@@ -335,6 +367,7 @@ export class Game {
     if (!this.caseFile) return;
     const game = this.rounds[round - 1];
     const rng = this.io.rng;
+    if (this.rules.disguise && round > 1) changeMasks(rng, this.caseFile);
     const guests = this.caseFile.guests;
     const schedule = LEVEL_SCHEDULE[this.difficulty];
     const level = schedule[Math.min(round, schedule.length) - 1];
@@ -347,10 +380,10 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.connected) this.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
     }
-    const endsAt = this.io.now() + this.timings.minigameMs;
+    const endsAt = this.io.now() + this.minigameMs;
     this.setPhase(
       { kind: "minigame", round, totalRounds: this.rounds.length, game, level, endsAt },
-      this.timings.minigameMs,
+      this.minigameMs,
       () => this.endRound(),
     );
     for (const cpu of this.cpus()) {
@@ -360,7 +393,7 @@ export class Game {
       const base = 60_000 - 45_000 * skill;
       const t = Math.round(base * (0.7 + this.io.rng() * 0.6));
       const answer = gen.answer;
-      if (t < this.timings.minigameMs)
+      if (t < this.minigameMs)
         this.afterCpu(t, () => {
           this.onAnswer(cpu, round, answer, t);
         });
@@ -376,7 +409,7 @@ export class Game {
     if (correct) {
       sub.solved = true;
       // 時間は各自のPCで測った値を信用する(身内用なので不正対策はしない)
-      const safeElapsed = Math.max(0, Math.min(Number(elapsedMs) || 0, this.timings.minigameMs));
+      const safeElapsed = Math.max(0, Math.min(Number(elapsedMs) || 0, this.minigameMs));
       sub.timeMs = safeElapsed + sub.penaltyMs;
       this.submissions.set(p.id, sub);
       this.send(p.id, { t: "answerResult", correct: true, penaltyMs: sub.penaltyMs });
@@ -428,7 +461,7 @@ export class Game {
     const event = round === EVENT_AFTER_ROUND ? makeEventClue(this.io.rng, this.caseFile, round) : undefined;
     for (const r of ranking) {
       const p = this.players.get(r.playerId)!;
-      const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round);
+      const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round, { disguise: this.rules.disguise });
       p.clues.push(clue);
       if (event) {
         p.clues.push(event);
@@ -640,7 +673,7 @@ export class Game {
     const host = this.hostId();
     const players: PlayerInfo[] = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => ({ id: p.id, name: p.name, connected: p.connected, isHost: p.id === host, score: p.score, cpu: !!p.cpu }));
+      .map((p) => ({ id: p.id, name: p.name, connected: p.connected, isHost: p.id === host, score: p.score, cpu: !!p.cpu, avatar: p.avatar, ...(p.title ? { title: p.title } : {}) }));
     // 犯人と盗品は送らない。招待客の見た目と盗品の候補だけ送る
     const msg: ServerMsg = {
       t: "room",
@@ -661,6 +694,10 @@ export class Game {
 
   // テスト用
   get _debug() {
-    return { phase: this.phase, caseFile: this.caseFile, answer: this.answer, accusations: this.accusations };
+    return { phase: this.phase, caseFile: this.caseFile, answer: this.answer, accusations: this.accusations, rounds: this.rounds };
   }
+}
+
+function validAvatar(a: unknown): number | null {
+  return typeof a === "number" && Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT ? a : null;
 }

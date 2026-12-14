@@ -1,5 +1,12 @@
 // ミニゲームの自動解答(画面に見えている情報だけを使う)。e2e の各シナリオから使う。
 /* eslint-disable */
+import { readFileSync } from "node:fs";
+/** 影絵合わせの画像キー(server/src/game/minigames4.ts の SHADOW_KEYS) */
+function SHADOW_KEYS() {
+  const src = readFileSync(new URL("../server/src/game/minigames4.ts", import.meta.url), "utf8");
+  const m = src.match(/SHADOW_KEYS: string\[\] = \[([^\]]*)\]/);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+}
 async function solveNew(p, solved) {
   if (await p.$(".wiring")) {
     const rots = await p.evaluate(() => {
@@ -147,6 +154,36 @@ async function solveNew(p, solved) {
       await p.click(`.jig-slot:nth-child(${pc.slot + 1})`);
     }
     await p.click(".jig-actions button.primary");
+    return true;
+  }
+  if (await p.$(".shadow-wall")) {
+    // 影の画像の名前(キー)から品を引く対応表は、サーバーのコードから読む
+    const keys = SHADOW_KEYS();
+    const picks = await p.evaluate((keys) => {
+      const items = [...document.querySelectorAll(".shadow-piece")].map((im) => {
+        const m = (im.getAttribute("src") || "").match(/shadow-([^.]+)\.webp/);
+        return m ? keys.indexOf(m[1]) : -1;
+      });
+      return [...document.querySelectorAll(".shadow-opt")].map((b, i) => (items.includes(Number(b.dataset.item)) ? i : -1)).filter((i) => i >= 0);
+    }, keys);
+    for (const i of picks) await p.click(`.shadow-opt[data-i="${i}"]`);
+    await p.click(".mg-area button.primary");
+    return true;
+  }
+  if (await p.$(".perfume-stage")) {
+    const drops = await p.evaluate(() => {
+      const col = (el) => el.style.getPropertyValue("--liq").trim();
+      const target = col(document.querySelector(".perfume-target .bottle"));
+      const bases = [...document.querySelectorAll(".pf-base .bottle")].map(col);
+      const max = Number((document.querySelector(".mg-intro strong")?.textContent || "3").replace(/\D/g, "")) || 3;
+      const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+      const mix = (d) => { const t = d.reduce((a, b) => a + b, 0); if (!t) return null; return "#" + [0, 1, 2].map((k) => Math.round(bases.reduce((s, c, i) => s + hex(c)[k] * d[i], 0) / t).toString(16).padStart(2, "0")).join(""); };
+      const rec = (d) => { if (d.length === bases.length) return mix(d) === target ? d : null; for (let x = 0; x <= max; x++) { const r = rec([...d, x]); if (r) return r; } return null; };
+      return rec([]);
+    });
+    if (!drops) throw new Error("香水の調合: 答えが見つからない");
+    for (let i = 0; i < drops.length; i++) for (let k = 0; k < drops[i]; k++) await p.click(`.pf-base:nth-child(${i + 1}) .pf-plus`);
+    await p.click(".mg-area button.primary");
     return true;
   }
   return false;
