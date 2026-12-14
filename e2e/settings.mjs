@@ -11,6 +11,10 @@ export async function run() {
     await A.mouse.click(5, 5);
     await A.keyboard.press("Escape"); await A.waitForTimeout(300);
     check(!!(await A.$(".settings-overlay")), "Esc で設定画面が開く");
+    check(await A.evaluate(() => !!document.activeElement?.closest(".settings-overlay")), "開くと設定画面の中にフォーカスが移る");
+    await A.evaluate(() => { window.__keys = 0; document.addEventListener("keydown", () => window.__keys++); });
+    await A.keyboard.press("ArrowRight"); await A.keyboard.press("Enter");
+    check((await A.evaluate(() => window.__keys)) === 0, "開いている間は裏の画面にキーが届かない(金庫破りの矢印キーなど)");
     for (const tab of ["sound", "bgm", "screen", "keys"]) {
       await A.click(`[data-tab="${tab}"]`); await A.waitForTimeout(200);
       const [sh, ch] = await A.evaluate(() => { const s = document.querySelector(".settings-page"); return [s.scrollHeight, s.clientHeight]; });
