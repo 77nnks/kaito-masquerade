@@ -1001,7 +1001,8 @@ function lobbyScreen(): HTMLElement {
   const isHost = me()?.isHost;
   const root = el(`<div class="lobby panel">
     ${ornateTitle("ANTECHAMBER", "控えの間")}
-    <p>友達に部屋コード <strong class="big-code">${esc(state.code ?? "")}</strong> <button class="copy-code" title="部屋コードをコピー">コピー</button> を伝えてください(最大4人)。</p>
+    <p class="code-lead">友達にこの部屋コードを伝えてください(最大4人)。</p>
+    <div class="code-row"><strong class="big-code">${esc(state.code ?? "")}</strong><button class="copy-code" title="部屋コードをコピー">コピー</button></div>
     <ul class="lobby-players">${state.players.map((p) => `<li>${avatarHtml(p.avatar, 34)}${p.isHost ? "👑 " : ""}${titleBadge(p.title)}${esc(p.name)}${p.id === state.myId ? "(あなた)" : ""}</li>`).join("")}</ul>
     <div class="difficulty"><span class="label">難しさ</span>${(Object.keys(DIFFICULTY_LABEL) as Difficulty[])
       .map((d) => `<button class="diff ${d === state.difficulty ? "on" : ""}" data-d="${d}" ${isHost ? "" : "disabled"}>${DIFFICULTY_LABEL[d]}</button>`)
@@ -1028,9 +1029,9 @@ function lobbyScreen(): HTMLElement {
     const b = e.currentTarget as HTMLButtonElement;
     try {
       await navigator.clipboard.writeText(state.code ?? "");
-      b.textContent = "コピーしました";
+      b.textContent = "✓ コピー済";
     } catch {
-      b.textContent = "コピーできませんでした";
+      b.textContent = "コピー失敗";
     }
     window.setTimeout(() => (b.textContent = "コピー"), 1500);
   });
