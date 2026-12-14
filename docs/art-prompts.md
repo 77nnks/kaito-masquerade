@@ -147,3 +147,15 @@ Transparent background sprite sheet of 16 antique objects, exact 4×4 grid (teap
 
 ### perfume-bottle(香水の瓶)
 A single ornate crystal perfume bottle, front view, transparent background. Glass and liquid in pure white and light grey only, with crisp dark grey outlines (the game tints it).
+
+## 実行ファイルのアイコン(2026-12-14)
+
+ChatGPT で描いた1枚(`docs/images/app-icon-source.png`)から、`python scripts/app-icon.py` で
+`client/src-tauri/icons/` の一式(icon.ico・icon.icns・各サイズの PNG)と `client/public/favicon.png` を書き出します。
+16〜32px は仮面のまわりを大きく切り出した絵に差し替え、タスクバーやエクスプローラーの小さい表示でも金の仮面が見えるようにしています。
+作り直すときは元画像を差し替えてスクリプトを実行し直します。
+
+### app-icon(1回目のあと、下の指示で簡単にした)
+Create an image: a Windows app icon for a party game called "Phantom Thief & Detective Masquerade". Square 1024x1024. Style: elegant shadow-puppet silhouette, 1920s masquerade ball at night. Center: one bold, simple shape that reads clearly even at 16x16 pixels — an ornate gold Venetian eye mask (#d9b45a) worn by a near-black silhouette of a phantom thief in a top hat (#08060c), with a single small red accent (a rose or jewel). Background: deep velvet purple to wine red gradient (#1f1229 to #3a0e1c) with a soft moonlight rim glow (#7d8fc8) behind the silhouette. Thick, high-contrast shapes, large mask occupying about 60% of the icon, very few details, no thin lines, no text, no letters, no watermark, flat vector-like look.
+
+続けて: Make it much simpler for a tiny app icon: remove all background people, buildings and windows. Keep only the phantom thief silhouette (top hat, head, shoulders) with the big gold mask and the red rose, on a plain smooth purple-to-wine gradient with a large pale moon disc behind the head. Make the mask even bigger and bolder with fewer ornaments. Fill the full square edge to edge.
