@@ -1,6 +1,23 @@
 // 招待客の立ち絵(影絵)。名前ごとに姿かたちを変え、
 // 推理に使う特徴(仮面の色・背の高さ・手袋・香水)だけは必ず見える位置に描く。
 import type { Guest } from "../../shared/src/protocol";
+import { imageUrl } from "./assets";
+
+/** 生成画像(public/assets/img/guest-<key>-<仮面>-<手袋>.webp)の名前 */
+const ART_KEY: Record<string, string> = {
+  紅薔薇の伯爵夫人: "countess",
+  白髭の老提督: "admiral",
+  銀狐の画商: "dealer",
+  眠たげな詩人: "poet",
+  双子の姉: "twin-sister",
+  双子の弟: "twin-brother",
+  仮面の楽団長: "bandmaster",
+  遅れてきた令嬢: "lady",
+  古書蒐集家: "collector",
+  無口な庭師: "gardener",
+  噂好きの男爵: "baron",
+  旅の占い師: "fortune",
+};
 
 export const MASK_COLOR: Record<Guest["mask"], string> = {
   red: "#d6304a",
@@ -177,6 +194,16 @@ export function guestSvg(g: Guest, size = 96): string {
       : g.perfume === "rose"
         ? `<g fill="#e86a8a" opacity="0.95"><path d="M86 56 c-3 -3 -3 -6 0 -6 c3 0 3 3 0 6z"/><circle cx="92" cy="42" r="2.2"/><circle cx="84" cy="34" r="1.6"/><circle cx="94" cy="28" r="1.2"/></g>`
         : `<g fill="#f4f1d0" opacity="0.95"><path d="M86 54 l2 -4 l2 4 l-2 4z"/><path d="M92 40 l1.5 -3 l1.5 3 l-1.5 3z"/><circle cx="84" cy="32" r="1.4"/><circle cx="94" cy="26" r="1.1"/></g>`;
+  const art = ART_KEY[g.name] ? imageUrl(`guest-${ART_KEY[g.name]}-${g.mask}-${g.gloves}`) : null;
+  if (art) {
+    // 生成画像: 仮面と手袋の色は画像側で塗り分け済み。背の高さは縮小、香水は粒を重ねる
+    const w = 100 * scale;
+    const h = 160 * scale;
+    return `<svg class="guest-svg" viewBox="0 0 100 160" width="${size}" height="${size * 1.6}" role="img" aria-label="${g.name}">
+  <image href="${art}" x="${(100 - w) / 2}" y="${160 - h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>
+  ${scent}
+</svg>`;
+  }
   const mask = MASK_COLOR[g.mask];
   return `<svg class="guest-svg" viewBox="0 0 100 160" width="${size}" height="${size * 1.6}" role="img" aria-label="${g.name}">
   <defs><linearGradient id="gsil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1626"/><stop offset="1" stop-color="#07060b"/></linearGradient></defs>
