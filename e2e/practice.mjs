@@ -23,6 +23,9 @@ export async function run() {
       try {
         await page.click(`.practice-game[data-k="${kind}"]`);
         await page.waitForSelector(`.mg-area.mg-${kind}`);
+        // 問題が出たところを撮る(画面の広さの確認用)
+        await page.waitForSelector(`.mg-area.mg-${kind} .mg-intro`, { timeout: 15000 }).catch(() => {});
+        await shot(page, kind);
         await solve(page, "A");
         // 正解したときだけ記録が表示される。前の種目の結果は「ほかのゲームを選ぶ」で消える。
         await page.waitForSelector(".practice-time", { timeout: 5000 });

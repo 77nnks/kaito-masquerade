@@ -24,14 +24,24 @@ export async function run() {
       const ok = await A.waitForSelector(".mg-status.solved, .round-result", { timeout: 15000 }).then(() => true, () => false);
       check(ok, `ラウンド${r}「${title}」を解いた`);
       await A.waitForSelector(".round-result", { timeout: 100000 });
+      // 幕間の見出し(1.6秒)が消えてから撮る
+      await A.waitForTimeout(1800);
       await shot(A, `02-result${r}`);
       await A.click(".ready-btn");
     }
     await A.waitForSelector(".accusation", { timeout: 40000 });
+    await A.waitForTimeout(1800);
+    await shot(A, "02-accuse");
     await A.click(".accuse-guest:nth-child(1)"); await A.click(".accuse-treasure:nth-child(1)"); await A.click(".accuse");
     await A.waitForSelector(".unmask-show", { timeout: 20000 });
     await A.waitForSelector(".unmask-show", { state: "detached", timeout: 20000 });
     await shot(A, "03-finale");
+    // 結末のほかのページも撮る
+    for (let i = 2; await A.isVisible(".finale .pager-next"); i++) {
+      await A.click(".finale .pager-next");
+      await A.waitForTimeout(500);
+      await shot(A, `03-finale-${i}`);
+    }
     await A.click(".to-cases");
     await A.waitForSelector(".case-list");
     check(true, "結末から事件ファイルの一覧に戻れた");
