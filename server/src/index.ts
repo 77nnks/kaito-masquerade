@@ -5,6 +5,7 @@ import { Game } from "./game/game";
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  CF_VERSION_METADATA: WorkerVersionMetadata;
 }
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // 見間違えやすい I と O は使わない
@@ -29,7 +30,12 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
-    if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true, name: "kaito-masquerade" });
+    if (url.pathname === "/") return json({ ok: true, name: "kaito-masquerade" });
+    if (url.pathname === "/health") {
+      const response = json({ ok: true, name: "kaito-masquerade", version: env.CF_VERSION_METADATA.id });
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
 
     // 部屋を作る
     if (url.pathname === "/rooms" && request.method === "POST") {

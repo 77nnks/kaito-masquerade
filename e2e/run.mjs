@@ -1,6 +1,6 @@
-// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [navigation settings solo multiplayer]
+// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [navigation settings solo multiplayer practice]
 // 画面の保存先は SHOTDIR(既定 e2e/out)。失敗すると終了コード1。
-const all = ["navigation", "settings", "solo", "multiplayer"];
+const all = ["navigation", "settings", "solo", "multiplayer", "practice"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : all;
 let failed = 0;
 for (const name of names) {

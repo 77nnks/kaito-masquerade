@@ -27,6 +27,8 @@ server/                  Cloudflare Worker と Durable Object
   src/game/minigames4.ts 影絵合わせ / 香水の調合
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
+  scripts/smoke-solver.mjs  通信テスト用の自動解答。全種目を★1～3でテスト
+  scripts/check-worker.mjs  公開先の /health と Wrangler のデプロイ結果を照合
 client/                  Tauri アプリ
   src/main.ts            画面の切り替えと各画面
   src/local.ts           1人モード(サーバーを使わず server/src/game を手元で動かす)
@@ -67,16 +69,19 @@ npm run tauri -w client -- dev
 テスト(作業の進め方・CI・Issueの扱いは `CLAUDE.md` も参照):
 
 ```sh
-npm test                                  # ゲームロジックのテスト
+npm test                                  # ゲームロジック、全種目の自動解答、公開確認のテスト
 node server/scripts/smoke.mjs             # 起動中のサーバーで通しプレイ
 npm run typecheck
 ```
 
 ## 配布の仕組み
 
-- main にPRがマージされると `.github/workflows/release.yml` が動く
-  - server/・shared/ が変わった → 中継サーバーを Cloudflare に自動デプロイ(Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`)
-  - client/・shared/・docs/ が変わった → Windows版zipを作り、Releases に `build-番号` で載せる(`--latest`)
+- main にPRがマージされると `.github/workflows/release.yml` が CI を再実行し、`last-release` からの差分を調べる
+  - server/・shared/ が変わった場合は中継サーバーを Cloudflare に自動デプロイ(Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`)
+  - Wrangler の出力から公開先とバージョンIDを取得し、`/health` の HTTP 200、`ok`、サービス名、バージョンIDを確認する。反映待ちを考慮して5秒間隔で最大6回試す
+  - client/・shared/・docs/ が変わった場合は Windows版zipを作り、Releases に `build-番号` で載せる(`--latest`)。公開したzipを取得してビルド結果と照合する
+  - ルートの package.json・package-lock.json の変更は両方が対象。両方を公開するときはサーバーの確認後に Windows 版を作る
+  - 差分判定・CI・必要な公開と確認がすべて成功した場合だけ `last-release` を進める。確認に失敗しても公開済みの変更は自動では元に戻らない
 - Releases の説明文は `.github/release-notes.md` をもとに作る(`{{SHA}}` はコミットに置き換わる)
 - zip の中身は `kaito-masquerade.exe` と `遊び方.txt`(`docs/how-to-play.txt` をコピー)
 - README の「最新版をダウンロード」は `releases/latest/download/kaito-masquerade-windows.zip` を指すので、zipの名前を変えるときは README も直す
@@ -98,5 +103,8 @@ npm run typecheck
 
 ```sh
 npm run dev:server & npm run dev:client &
-node e2e/run.mjs            # navigation / solo / multiplayer を全部
+node e2e/run.mjs            # navigation / settings / solo / multiplayer / practice を全部
+node e2e/run.mjs practice   # 練習の全16種目を1つずつ解く(クライアントだけで実行可)
 ```
+
+本編の抽選とは別に、練習の一覧と `e2e/lib.mjs` の `ALL_KINDS` の一致を確認し、各種目で正解時の記録が出るまで操作します。失敗した種目の画面は `e2e/out/practice-種目名-failed.png` に残ります。種目の追加時は `e2e/solvers.mjs` と `server/scripts/smoke-solver.mjs` も合わせて更新してください。
