@@ -636,7 +636,10 @@ b.gold { color: var(--gold-hi); }
 .truth { font-size: 0.8em; padding: 0 5px; }
 .truth.ok { background: var(--ok); color: #0d2018; }
 .truth.lie { background: #c0485f; color: #fff; }
-.copy-code { padding: 2px 10px; font-size: 0.8em; clip-path: none; border-radius: 4px; vertical-align: middle; }
+.code-lead { margin-bottom: 0.4em; }
+.code-row { display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 1em; }
+/* 押したあとに文字が変わっても行が崩れないよう、幅を固定して折り返さない */
+.copy-code { padding: 2px 0; width: 6.5em; white-space: nowrap; text-align: center; font-size: 0.8em; clip-path: none; border-radius: 4px; vertical-align: middle; }
 /* ミニゲームの練習 */
 .practice-screen { max-width: 1000px; margin: 0 auto; padding: 3vh 0 4vh; }
 .practice-screen .difficulty { margin-left: auto; display: flex; align-items: center; gap: 6px; }
