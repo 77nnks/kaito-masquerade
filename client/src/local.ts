@@ -11,7 +11,7 @@ export class LocalConnection {
     private caseDef: CaseFileDef,
     private name: string,
     private onMessage: (msg: ServerMsg) => void,
-    private onStatus: (status: "connecting" | "open" | "closed") => void,
+    private onStatus: (status: "connecting" | "open" | "closed" | "lost") => void,
   ) {}
 
   connect() {

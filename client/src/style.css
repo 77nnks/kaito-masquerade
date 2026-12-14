@@ -658,3 +658,7 @@ html.big-text .layout { grid-template-columns: 1fr 320px; }
 .hl-title { font-size: 0.8em; color: #6a1630; letter-spacing: 0.1em; }
 .hl-name { font-size: 1.25em; font-weight: 700; margin: 2px 0; }
 .hl-detail { color: #5a4a38; }
+/* 上の帯の退出 */
+.leave-btn { padding: 4px 12px; font-size: 0.8em; clip-path: none; border-radius: 4px; white-space: nowrap; }
+.leave-btn.armed { background: #8c1f3a; border-color: #c0485f; color: #fff; }
+.lobby-leave { margin-top: 10px; font-size: 0.85em; padding: 4px 14px; }

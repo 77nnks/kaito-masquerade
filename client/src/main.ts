@@ -45,7 +45,7 @@ interface State {
   conn: Connection | LocalConnection | null;
   view: "title" | "cases" | "practice"; // 部屋に入る前の画面
   solo: CaseFileDef | null; // 1人モードで遊んでいる事件ファイル
-  status: "connecting" | "open" | "closed";
+  status: "connecting" | "open" | "closed" | "lost";
   myId: string | null;
   code: string | null;
   players: PlayerInfo[];
@@ -223,10 +223,10 @@ function onServer(msg: ServerMsg) {
       state.finale = msg.result;
       break;
     case "error":
+      // 参加できなかった(部屋がない・始まっている など)。タイトルに戻して理由を出す
       state.error = msg.message;
-      state.conn = null;
-      state.code = null;
-      break;
+      leaveRoom("title");
+      return;
   }
   render();
 }
@@ -486,7 +486,13 @@ function renderTopbar() {
     <div class="room">${
       state.solo ? `事件ファイル${state.solo.id} <strong>${esc(state.solo.title)}</strong>` : `部屋 <strong>${esc(state.code ?? "")}</strong>`
     } <span class="phase">${phaseLabel[p.kind]}${roundText}</span>
-      ${state.status !== "open" ? `<span class="conn-warn">再接続中…</span>` : ""}</div>
+      ${
+        state.status === "lost"
+          ? `<span class="conn-warn">接続が切れました。「退出」してから「続きに戻る」で入り直せます</span>`
+          : state.status !== "open"
+            ? `<span class="conn-warn">再接続中…</span>`
+            : ""
+      }</div>
     <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}" data-total="${phaseTotal(p)}"></div>
     <ul class="players">${state.players
       .map(
@@ -494,6 +500,7 @@ function renderTopbar() {
           `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"} ${state.solvedIds.includes(pl.id) ? "solved" : ""}" title="${pl.cpu ? "CPU" : ""}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.solvedIds.includes(pl.id) ? `<small class="ok">解明</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
+  bar.append(leaveButton());
   placeSoundControls();
   tickTimer();
 }
@@ -892,11 +899,8 @@ function mountStage(stage: HTMLElement) {
 
 function updateStage() {
   // 同じ画面のまま、人数や告発状況だけ変わったときの部分更新
-  const lobbyList = app.querySelector<HTMLElement>(".lobby-players");
-  if (lobbyList) {
-    const fresh = lobbyScreen();
-    lobbyList.closest(".lobby")!.replaceWith(fresh);
-  }
+  const lobby = app.querySelector<HTMLElement>(".stage .lobby");
+  if (lobby) lobby.replaceWith(lobbyScreen());
   const readyBar = app.querySelector<HTMLElement>(".ready-bar");
   if (readyBar) readyBar.replaceWith(readyBarEl());
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
@@ -916,6 +920,7 @@ function readyBarEl(): HTMLElement {
 }
 
 function lobbyScreen(): HTMLElement {
+  if (!state.myId) return el(`<div class="lobby panel"><p>部屋 <strong>${esc(state.code ?? "")}</strong> に入っています…</p></div>`);
   const isHost = me()?.isHost;
   const root = el(`<div class="lobby panel">
     ${ornateTitle("ANTECHAMBER", "控えの間")}
@@ -931,6 +936,7 @@ function lobbyScreen(): HTMLElement {
         ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(CPUと遊ぶならタイトルの「1人で事件に挑む」へ)</p>`
         : `<p class="muted">ホストが始めるのを待っています…</p>`
     }
+    <button class="lobby-leave">部屋を出てタイトルへ戻る</button>
   </div>`);
   root.querySelectorAll<HTMLButtonElement>(".diff").forEach((b) =>
     b.addEventListener("click", () => {
@@ -940,6 +946,7 @@ function lobbyScreen(): HTMLElement {
       state.conn?.send({ t: "settings", difficulty: d });
     }),
   );
+  root.querySelector(".lobby-leave")?.addEventListener("click", () => leaveRoom("title"));
   root.querySelector(".copy-code")?.addEventListener("click", async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     try {
@@ -1183,32 +1190,74 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
   return root;
 }
 
+/** 部屋(または1人モード)から抜けて、タイトルか事件ファイル一覧へ戻る。前のゲームの表示が残らないように片づける */
+function leaveRoom(to: "title" | "cases") {
+  if (!state.solo) forgetLastRoom();
+  state.conn?.close();
+  state.conn = null;
+  state.code = null;
+  state.solo = null;
+  state.myId = null;
+  state.status = "closed";
+  state.players = [];
+  state.phase = { kind: "lobby" };
+  state.guests = [];
+  state.treasures = [];
+  state.accusedIds = [];
+  state.readyIds = [];
+  state.puzzle = null;
+  state.roundResult = null;
+  state.clues = [];
+  state.finale = null;
+  state.crossed = new Set();
+  state.crossedTreasures = new Set();
+  state.earlyAccused = [];
+  state.tipRound = 0;
+  state.solvedIds = [];
+  state.insider = null;
+  state.view = to;
+  minigame = null;
+  screenKey = "";
+  document.body.classList.remove("danger");
+  document.querySelectorAll(".early-overlay, .unmask-show, .chatter-stack").forEach((x) => x.remove());
+  render();
+}
+
+/** 上の帯の「退出」。押し間違いを防ぐため、2回押すと抜ける */
+function leaveButton(): HTMLElement {
+  const label = state.solo ? "やめる" : "退出";
+  const b = el(`<button class="leave-btn" title="${state.solo ? "この事件をやめて事件ファイル一覧へ" : "部屋を出てタイトルへ"}">${label}</button>`);
+  let armed = 0;
+  b.addEventListener("click", () => {
+    if (state.phase.kind === "finale" || Date.now() - armed < 3000) {
+      leaveRoom(state.solo ? "cases" : "title");
+      return;
+    }
+    armed = Date.now();
+    b.textContent = "もう一度押すと抜けます";
+    b.classList.add("armed");
+    window.setTimeout(() => {
+      if (!b.isConnected) return;
+      b.textContent = label;
+      b.classList.remove("armed");
+    }, 3000);
+  });
+  return b;
+}
+
 function finaleActions(): HTMLElement {
   if (state.solo) {
     const def = state.solo;
     const root = el(`<div class="finale-actions"><button class="retry primary">もう一度この事件に挑む</button><button class="to-cases">事件ファイル一覧へ</button></div>`);
     root.querySelector(".retry")!.addEventListener("click", () => startSolo(def));
-    root.querySelector(".to-cases")!.addEventListener("click", () => {
-      state.conn?.close();
-      state.conn = null;
-      state.code = null;
-      state.solo = null;
-      state.view = "cases";
-      render();
-    });
+    root.querySelector(".to-cases")!.addEventListener("click", () => leaveRoom("cases"));
     return root;
   }
   const root = el(`<div class="finale-actions">${
     me()?.isHost ? `<button class="rematch primary">もう一度遊ぶ</button>` : `<p class="muted">ホストが次のゲームを始めるのを待っています</p>`
   }<button class="leave">タイトルへ戻る</button></div>`);
   root.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
-  root.querySelector(".leave")!.addEventListener("click", () => {
-    forgetLastRoom();
-    state.conn?.close();
-    state.conn = null;
-    state.code = null;
-    render();
-  });
+  root.querySelector(".leave")!.addEventListener("click", () => leaveRoom("title"));
   return root;
 }
 

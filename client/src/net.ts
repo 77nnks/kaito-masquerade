@@ -53,7 +53,7 @@ export class Connection {
     private code: string,
     private name: string,
     private onMessage: (msg: ServerMsg) => void,
-    private onStatus: (status: "connecting" | "open" | "closed") => void,
+    private onStatus: (status: "connecting" | "open" | "closed" | "lost") => void,
   ) {}
 
   connect() {
@@ -70,6 +70,7 @@ export class Connection {
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string) as ServerMsg;
       if (msg.t === "welcome") {
+        this.welcomed = true;
         sessionStorage.setItem(`km.player.${this.code}`, msg.playerId);
         // アプリを閉じてしまっても、タイトルの「ゲームに戻る」から同じ席に戻れるように覚えておく
         localStorage.setItem(LAST_ROOM_KEY, JSON.stringify({ code: this.code, playerId: msg.playerId, at: Date.now() }));
@@ -79,18 +80,29 @@ export class Connection {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
-      this.onStatus("closed");
-      if (!this.closedByUser && this.retry < 5) {
-        // 回線が一瞬切れても同じプレイヤーとして戻れるよう、少し待って再接続する
-        this.retry++;
-        setTimeout(() => this.connect(), 1000 * this.retry);
+      if (this.closedByUser) return this.onStatus("closed");
+      // 一度も入れないまま切れた(部屋がない・サーバーにつながらない)ときは、待たせずにタイトルへ戻す
+      if (!this.welcomed && ++this.failedBeforeWelcome >= 2) {
+        this.closedByUser = true;
+        this.onStatus("closed");
+        this.onMessage({ t: "error", message: `部屋 ${this.code} に入れませんでした。部屋コードが正しいか、部屋がまだあるかを確かめてください(サーバー設定も確認してください)。` });
+        return;
       }
+      if (this.retry < 10) {
+        // 回線が一瞬切れても同じプレイヤーとして戻れるよう、少し待って再接続する(最大でおよそ40秒)
+        this.onStatus("closed");
+        this.retry++;
+        setTimeout(() => this.connect(), Math.min(5000, 1000 * this.retry));
+      } else this.onStatus("lost");
     };
   }
 
   send(msg: ClientMsg) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
+
+  private welcomed = false;
+  private failedBeforeWelcome = 0;
 
   close() {
     this.closedByUser = true;
