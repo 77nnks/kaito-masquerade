@@ -403,8 +403,9 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
 };
 
 /** 初めて遊ぶミニゲームなら遊び方カードを出し、「始める」のあとで 3・2・1 */
-function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void) {
+function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void, onReading?: () => void) {
   if (!needsHowTo(kind)) return countdown(area, done);
+  onReading?.(); // 読んでいるあいだに時間切れにならないよう、サーバーに締め切りを延ばしてもらう
   area.classList.add("counting");
   area.append(
     howToCard(kind, () => {
@@ -1086,7 +1087,7 @@ function mountStage(stage: HTMLElement) {
               minigame = mountMinigame(area, puzzle, state.guests, (answer, elapsedMs) =>
                 state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
               );
-            }),
+            }, () => state.conn?.send({ t: "reading", round: p.round })),
           900,
         );
       } else {

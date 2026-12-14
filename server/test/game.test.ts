@@ -15,7 +15,7 @@ import {
   rotateMask,
 } from "../src/game/minigames2";
 import { SYMMETRIC_KINDS, _sameItem, checkJigsaw, gemKey, generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "../src/game/minigames3";
-import { ALL_MINIGAMES, EASY_START, LAST_SPURT_MS, TEXT_MINIGAMES, pickRounds } from "../src/game/game";
+import { ALL_MINIGAMES, EASY_START, HOWTO_EXTRA_MS, LAST_SPURT_MS, TEXT_MINIGAMES, pickRounds } from "../src/game/game";
 import { Game, type Timings } from "../src/game/game";
 import {
   _factsConsistent,
@@ -787,6 +787,43 @@ describe("ゲームの進行", () => {
     advance(); // 20秒で時間切れ
     expect(game._debug.phase.kind).toBe("roundResult");
     expect(LAST_SPURT_MS).toBe(20_000);
+  });
+
+  it("遊び方カードを読む人がいると、そのラウンドの締め切りが1回だけ延びる", () => {
+    const { game, advance } = setup({ minigameMs: 90_000 });
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const ph0 = game._debug.phase;
+    if (ph0.kind !== "minigame") throw new Error("minigameではない");
+    game.handle(a, { t: "reading", round: 1 });
+    game.handle(b, { t: "reading", round: 1 }); // 2回目は延びない
+    const ph1 = game._debug.phase;
+    if (ph1.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph1.endsAt).toBe(ph0.endsAt + HOWTO_EXTRA_MS);
+    // もう1人が解いても、読んでいる人のぶん長めに残る
+    game.handle(b, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 3000 });
+    const ph2 = game._debug.phase;
+    if (ph2.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph2.lastSpurt).toBe(true);
+    expect(ph2.endsAt).toBe(ph0.endsAt - 90_000 + LAST_SPURT_MS + HOWTO_EXTRA_MS);
+    advance();
+    expect(game._debug.phase.kind).toBe("roundResult");
+  });
+
+  it("練習の事件は、時間切れでもうわさ話(嘘のある手がかり)にならない", () => {
+    const { game, advance, last } = setup();
+    game.setRules({ tutorial: true, pictureOnly: true });
+    const a = game.join("のん") as string;
+    game.addCpu("ミナト", 0.25);
+    game.handle(a, { t: "start" });
+    advance(); // intro → round 1
+    for (let r = 1; r <= 4; r++) {
+      while (game._debug.phase.kind === "minigame") advance(); // 人間は解かない(時間切れ)
+      expect(last(a, "roundResult")?.clue.kind).not.toBe("rumor");
+      while (game._debug.phase.kind === "roundResult") advance();
+    }
   });
 
   it("5人目は入れない", () => {
