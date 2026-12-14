@@ -802,3 +802,42 @@ describe("メモ(情報交換)", () => {
     expect(last(a, "tipSent")).toEqual({ t: "tipSent", round: 1 });
   });
 });
+
+describe("内通者モード", () => {
+  it("3人以上なら1人だけに役目と答えが届き、外れた探偵の数だけ得点、当てた探偵にも得点", () => {
+    const { game, advance, last } = setup();
+    const ids = ["A", "B", "C"].map((n) => game.join(n) as string);
+    game.handle(ids[0], { t: "settings", insider: true });
+    expect(last(ids[1], "room")?.insiderMode).toBe(true);
+    game.handle(ids[0], { t: "start" });
+    const roles = ids.map((id) => last(id, "role"));
+    expect(roles.filter(Boolean)).toHaveLength(1);
+    const insider = ids[roles.findIndex(Boolean)];
+    const dets = ids.filter((x) => x !== insider);
+    const c = game._debug.caseFile!;
+    expect(roles.find(Boolean)).toMatchObject({ culpritId: c.culpritId, treasureId: c.treasureId });
+    // 部屋の情報には答えも内通者も入らない
+    expect(JSON.stringify(last(dets[0], "room"))).not.toMatch(/insiderId|culprit/);
+    advance();
+    for (let i = 0; i < 8; i++) advance();
+    expect(game._debug.phase.kind).toBe("accusation");
+    // 1人目は怪盗を当てて内通者も当てる、2人目は外す
+    game.handle(dets[0], { t: "accuse", guestId: c.culpritId, treasureId: c.treasureId, insiderVote: insider });
+    game.handle(dets[1], { t: "accuse", guestId: (c.culpritId + 1) % 8, treasureId: c.treasureId, insiderVote: dets[0] });
+    const f = last(insider, "finale")!.result;
+    expect(f.insider).toMatchObject({ playerId: insider, points: 4 });
+    expect(f.insider!.votes.find((v) => v.playerId === dets[0])?.correct).toBe(true);
+    expect(f.accusations.map((a) => a.playerId)).not.toContain(insider);
+    expect(f.accusations.find((a) => a.playerId === dets[0])?.points).toBe(18);
+  });
+
+  it("2人では内通者は選ばれない", () => {
+    const { game, last } = setup();
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "settings", insider: true });
+    game.handle(a, { t: "start" });
+    expect(last(a, "role")).toBeUndefined();
+    expect(last(b, "role")).toBeUndefined();
+  });
+});

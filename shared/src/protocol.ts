@@ -299,13 +299,26 @@ export interface FinaleResult {
   treasureId: number;
   accusations: { playerId: string; name: string; guestId: number | null; treasureId: number | null; points: number; early?: number; bonus?: number }[];
   finalScores: { playerId: string; name: string; score: number }[];
+  insider?: InsiderResult;
 }
+
+/** 内通者モードの結末 */
+export interface InsiderResult {
+  playerId: string;
+  name: string;
+  points: number; // 怪盗を外した探偵1人につき +INSIDER_PER_MISS
+  votes: { playerId: string; name: string; target: string | null; correct: boolean }[];
+}
+
+export const INSIDER_MIN_PLAYERS = 3; // 内通者モードは人間3人以上のときだけ
+export const INSIDER_PER_MISS = 4;
+export const INSIDER_VOTE_POINTS = 3;
 
 // --- サーバー → クライアント ---
 
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
-  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
+  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; insiderMode: boolean; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } // event: 全員に同じ幕間の出来事
@@ -313,6 +326,8 @@ export type ServerMsg =
   | { t: "finale"; result: FinaleResult }
   | { t: "chatter"; name: string; text: string } // CPUライバルのつぶやき
   | { t: "tipSent"; round: number } // メモを渡せた(1ラウンドに1回)
+  // 内通者モードで内通者に選ばれた人にだけ送る。内通者は答えを知っている役なので、例外として本人にだけ答えを渡す
+  | { t: "role"; role: "insider"; culpritId: number; treasureId: number }
   | { t: "error"; message: string };
 
 // --- クライアント → サーバー ---
@@ -320,11 +335,11 @@ export type ServerMsg =
 export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string }
   | { t: "start"; difficulty?: Difficulty }
-  | { t: "settings"; difficulty: Difficulty } // 部屋主が難しさを選ぶ(待合室のみ)
+  | { t: "settings"; difficulty?: Difficulty; insider?: boolean } // 部屋主が難しさ・内通者モードを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
   | { t: "tip"; to: string; guestId: number } // 捜査結果の画面で、ほかの探偵に「○○は怪盗ではない」とメモを渡す(嘘でもよい)
-  | { t: "accuse"; guestId: number; treasureId: number } // 告発の時間、または捜査結果の画面(早期告発)で送る
+  | { t: "accuse"; guestId: number; treasureId: number; insiderVote?: string } // insiderVote: 内通者だと思う人(内通者モードのみ)。 告発の時間、または捜査結果の画面(早期告発)で送る
   | { t: "rematch" };
 
 export const MASK_LABEL: Record<MaskColor, string> = { red: "赤", blue: "青", gold: "金", green: "緑" };

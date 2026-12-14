@@ -8,6 +8,9 @@ import {
   PERFUME_LABEL,
   type Clue,
   type EarlyAccused,
+  INSIDER_MIN_PLAYERS,
+  INSIDER_PER_MISS,
+  INSIDER_VOTE_POINTS,
   EARLY_BONUS,
   type FinaleResult,
   type Guest,
@@ -59,6 +62,8 @@ interface State {
   crossedTreasures: Set<number>; // メモ帳で消した品
   earlyAccused: EarlyAccused[];
   tipRound: number; // メモを渡したラウンド
+  insiderMode: boolean;
+  insider: { culpritId: number; treasureId: number } | null; // 自分が内通者のときだけ
   error: string | null;
 }
 
@@ -85,6 +90,8 @@ const state: State = {
   crossedTreasures: new Set(),
   earlyAccused: [],
   tipRound: 0,
+  insiderMode: false,
+  insider: null,
   error: null,
 };
 
@@ -164,6 +171,7 @@ function onServer(msg: ServerMsg) {
         state.crossed = new Set();
         state.crossedTreasures = new Set();
         state.tipRound = 0;
+        state.insider = null;
         state.finale = null;
         state.roundResult = null;
       }
@@ -173,6 +181,7 @@ function onServer(msg: ServerMsg) {
       state.treasures = msg.treasures;
       state.accusedIds = msg.accusedIds;
       state.earlyAccused = msg.earlyAccused ?? [];
+      state.insiderMode = !!msg.insiderMode;
       state.difficulty = msg.difficulty ?? "normal";
       state.readyIds = msg.readyIds;
       state.clockOffset = msg.serverTime - Date.now();
@@ -191,6 +200,10 @@ function onServer(msg: ServerMsg) {
       break;
     case "clues":
       state.clues = msg.clues;
+      break;
+    case "role":
+      state.insider = { culpritId: msg.culpritId, treasureId: msg.treasureId };
+      screenKey = ""; // 開幕の画面に役目を出し直す
       break;
     case "tipSent":
       state.tipRound = msg.round;
@@ -505,6 +518,7 @@ function renderNotebook() {
     return;
   }
   nb.innerHTML = `<h3>探偵手帳</h3>
+    ${state.insider ? `<p class="insider-note">内通者: 怪盗は${esc(state.guests.find((g) => g.id === state.insider!.culpritId)?.name ?? "")}</p>` : ""}
     <p class="muted small">招待客や品をクリックすると候補から消せます。手がかりの「消す」ボタンでまとめて消すこともできます(自分用のメモ)</p>
     <div class="nb-guests"></div>
     <h4>手がかり</h4>
@@ -795,6 +809,8 @@ function lobbyScreen(): HTMLElement {
     <div class="difficulty"><span class="label">難しさ</span>${(Object.keys(DIFFICULTY_LABEL) as Difficulty[])
       .map((d) => `<button class="diff ${d === state.difficulty ? "on" : ""}" data-d="${d}" ${isHost ? "" : "disabled"}>${DIFFICULTY_LABEL[d]}</button>`)
       .join("")}<p class="muted small">捜査が進むほど、ミニゲームは難しくなります。</p></div>
+    <div class="insider-opt"><button class="insider-toggle ${state.insiderMode ? "on" : ""}" ${isHost ? "" : "disabled"}>内通者モード: ${state.insiderMode ? "あり" : "なし"}</button>
+      <p class="muted small">${INSIDER_MIN_PLAYERS}人以上で遊ぶときだけ有効。探偵のうち1人がこっそり怪盗の内通者になり、答えを知ったうえで嘘のメモなどで捜査を邪魔します。</p></div>
     ${
       isHost
         ? `<button class="start primary">舞踏会を始める</button><p class="muted small">1人でも始められます(CPUと遊ぶならタイトルの「1人で遊ぶ」へ)</p>`
@@ -809,8 +825,21 @@ function lobbyScreen(): HTMLElement {
       state.conn?.send({ t: "settings", difficulty: d });
     }),
   );
+  root.querySelector(".insider-toggle")?.addEventListener("click", () => state.conn?.send({ t: "settings", insider: !state.insiderMode }));
   root.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start", difficulty: state.difficulty }));
   return root;
+}
+
+/** 内通者に選ばれた人にだけ見せる札 */
+function insiderCard(): string {
+  const ins = state.insider;
+  if (!ins) return "";
+  const g = state.guests.find((x) => x.id === ins.culpritId);
+  const t = state.treasures.find((x) => x.id === ins.treasureId);
+  if (!g || !t) return "";
+  return `<div class="insider-card"><div class="tag">あなたは怪盗の内通者</div>
+    <div class="insider-body">${guestSvg(g, 70)}<div><p>怪盗は <b>${esc(g.name)}</b>、狙いは ${treasureSvg(t.id, 24)}「${esc(t.name)}」。</p>
+    <p class="small">探偵が怪盗を外すたびに +${INSIDER_PER_MISS}点。嘘のメモで捜査をかく乱しましょう。告発はしません。ほかの人には内緒です。</p></div></div></div>`;
 }
 
 /** 予告状の「ただし、～」の部分(盗まない品のヒント)を目立たせる */
@@ -826,6 +855,8 @@ function introScreen(): HTMLElement {
       <svg class="seal" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#8c1f3a"/><circle cx="24" cy="24" r="15" fill="none" stroke="#5a1426" stroke-width="2"/>
       <path d="M12 22 Q24 14 36 22 L34 28 Q29 25 24 28 Q19 25 14 28 Z" fill="#f6dc8c"/></svg></div>
     ${state.solo ? `<p class="case-lead">事件ファイル${state.solo.id}「${esc(state.solo.title)}」 ── ${esc(state.solo.intro)}</p>` : ""}
+    ${insiderCard()}
+    ${!state.insider && state.insiderMode && state.players.filter((p) => !p.cpu).length >= INSIDER_MIN_PLAYERS ? `<p class="insider-warn">この中の誰かが怪盗の内通者です。嘘のメモに気をつけてください。最後に内通者を当てると +${INSIDER_VOTE_POINTS}点。</p>` : ""}
     <p>招待客は8人。この中のひとりが怪盗です。ミニゲームで手がかりを集め、最後に怪盗と盗まれた品を告発してください。予告状の「ただし」にも、盗まれない品のヒントが隠れています(手帳に書き写しました)。</p>
     <div class="guest-gallery">${state.guests
       .map(
@@ -918,6 +949,7 @@ function tipBoxEl(round: number): HTMLElement {
 function earlyAccuseEl(round: number): HTMLElement {
   const total = state.phase.kind === "roundResult" ? state.phase.totalRounds : 4;
   const mine = myEarly();
+  if (state.insider) return el(`<span></span>`);
   if (mine) return el(`<p class="early-done">捜査${mine.round}のあとに早期告発しました。結果は最後に発表されます。</p>`);
   if (round >= total) return el(`<span></span>`);
   const box = el(`<div class="early-box"><button class="early-btn">今すぐ告発する(早期告発)</button>
@@ -948,6 +980,12 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
     return el(`<div class="accusation">${ornateTitle("ACCUSATION", "告発の時間")}
       <p>あなたは捜査${mine.round}のあとに早期告発しました。ほかの探偵の告発を待っています。</p>
       <p class="accuse-waiting muted">${esc(accuseWaitingText())}</p></div>`);
+  if (!early && state.insider)
+    return el(`<div class="accusation">${ornateTitle("ACCUSATION", "告発の時間")}
+      <p>あなたは内通者なので告発しません。探偵たちが怪盗を外すのを祈りましょう。</p>
+      <p class="accuse-waiting muted">${esc(accuseWaitingText())}</p></div>`);
+  const voteTargets = !early && state.insiderMode ? state.players.filter((p) => !p.cpu && p.id !== state.myId) : [];
+  let vote: string | null = null;
   const already = state.myId ? state.accusedIds.includes(state.myId) : false;
   const bonus = early ? (EARLY_BONUS[early.round] ?? 0) : 0;
   const root = el(`<div class="accusation">
@@ -959,10 +997,19 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
     }
     <div class="accuse-guests"></div>
     <div class="accuse-treasures"></div>
+    ${voteTargets.length >= 2 ? `<div class="vote-row"><span>内通者だと思う探偵(当たれば +${INSIDER_VOTE_POINTS}点・選ばなくてもよい):</span>${voteTargets.map((p) => `<button class="chip vote" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>` : ""}
     <div class="accuse-actions"><button class="accuse primary" disabled>この人物を告発する</button>${early ? `<button class="cancel">やめておく</button>` : ""}</div>
     <p class="accuse-waiting muted"></p>
   </div>`);
   if (early) root.querySelector(".cancel")!.addEventListener("click", () => early.onClose(false));
+  root.querySelectorAll<HTMLButtonElement>(".vote").forEach((b) =>
+    b.addEventListener("click", () => {
+      const on = !b.classList.contains("selected");
+      root.querySelectorAll(".vote").forEach((x) => x.classList.remove("selected"));
+      b.classList.toggle("selected", on);
+      vote = on ? b.dataset.id! : null;
+    }),
+  );
   const btn = root.querySelector<HTMLButtonElement>(".accuse")!;
   const refresh = () => (btn.disabled = guestId === null || treasureId === null || btn.dataset.sent === "1");
   const gWrap = root.querySelector(".accuse-guests")!;
@@ -989,7 +1036,7 @@ function accusationScreen(early?: { round: number; onClose: (sent: boolean) => v
   }
   btn.addEventListener("click", () => {
     if (guestId === null || treasureId === null) return;
-    state.conn?.send({ t: "accuse", guestId, treasureId });
+    state.conn?.send({ t: "accuse", guestId, treasureId, ...(vote ? { insiderVote: vote } : {}) });
     if (early) {
       early.onClose(true);
       return;
@@ -1064,6 +1111,12 @@ function finaleScreen(): HTMLElement {
     <div class="reveal"><div class="culprit-art">${guestSvg(culprit, 130)}</div><div><p class="culprit-name">怪盗の正体は <strong>${esc(culprit.name)}</strong></p>
       <p class="stolen">${treasureSvg(treasure.id, 40)}盗まれたのは「${esc(treasure.name)}」</p></div></div>
     <table class="ranking"><thead><tr><th>探偵</th><th>告発した人物</th><th>盗品</th><th>点</th></tr></thead><tbody>${accRows}</tbody></table>
+    ${
+      f.insider
+        ? `<div class="insider-result"><p>内通者は <b>${esc(f.insider.name)}</b> でした(探偵が怪盗を外した分 +${f.insider.points}点)</p>
+      <ul>${f.insider.votes.map((v) => `<li>${esc(v.name)} → ${v.target ? esc(state.players.find((p) => p.id === v.target)?.name ?? "?") : "(投票なし)"} ${v.correct ? `<b class="hit">的中 +${INSIDER_VOTE_POINTS}</b>` : ""}</li>`).join("")}</ul></div>`
+        : ""
+    }
     <h3>最終得点</h3>
     <ol class="final-scores">${f.finalScores.map((s) => `<li>${esc(s.name)} <b>${s.score}点</b></li>`).join("")}</ol>
     ${winner ? `<p class="winner">名探偵は ${esc(winner.name)}!</p>` : ""}
@@ -1088,7 +1141,7 @@ function showChatter(name: string, text: string) {
   }
   const b = el(`<div class="chatter"><b>${esc(name)}</b>${withFaces(text, state.guests, 20)}</div>`);
   stack.append(b);
-  while (stack.children.length > 3) stack.firstElementChild?.remove();
+  while (stack.children.length > 2) stack.firstElementChild?.remove();
   window.setTimeout(() => {
     b.classList.add("out");
     window.setTimeout(() => b.remove(), 400);

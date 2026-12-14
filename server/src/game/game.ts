@@ -12,7 +12,7 @@ import type {
   RoundRanking,
   ServerMsg,
 } from "../../../shared/src/protocol";
-import { EARLY_BONUS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { EARLY_BONUS, INSIDER_MIN_PLAYERS, INSIDER_PER_MISS, INSIDER_VOTE_POINTS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
 import { accuseLine, earlyLine, roundLine, solvedLine } from "./chatter";
 import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
@@ -112,6 +112,10 @@ export class Game {
   private early = new Map<string, { guestId: number; treasureId: number; round: number }>();
   /** そのラウンドにメモを渡したか(プレイヤーID → ラウンド) */
   private tipsSent = new Map<string, number>();
+  /** 内通者モード(部屋主が選ぶ)と、選ばれた内通者 */
+  private insiderMode = false;
+  private insiderId: string | null = null;
+  private votes = new Map<string, string>();
   private lastFinale: FinaleResult | null = null;
   private cancelTimer: (() => void) | null = null;
   private pendingNext: (() => void) | null = null;
@@ -170,6 +174,7 @@ export class Game {
     this.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.roomCode });
     this.broadcastRoom();
     if (p.clues.length > 0) this.send(p.id, { t: "clues", clues: p.clues });
+    if (p.id === this.insiderId && this.phase.kind !== "lobby") this.sendRole();
     if (this.phase.kind === "minigame" && this.puzzle) {
       this.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
     }
@@ -232,8 +237,9 @@ export class Game {
         this.startGame();
         break;
       case "settings":
-        if (this.phase.kind !== "lobby" || playerId !== this.hostId() || !(msg.difficulty in LEVEL_SCHEDULE)) return;
-        this.difficulty = msg.difficulty;
+        if (this.phase.kind !== "lobby" || playerId !== this.hostId()) return;
+        if (msg.difficulty && msg.difficulty in LEVEL_SCHEDULE) this.difficulty = msg.difficulty;
+        if (typeof msg.insider === "boolean") this.insiderMode = msg.insider;
         this.broadcastRoom();
         break;
       case "rematch":
@@ -254,8 +260,9 @@ export class Game {
           this.earlyAccuse(p, msg.guestId, msg.treasureId);
           return;
         }
-        if (this.phase.kind !== "accusation" || this.early.has(p.id)) return;
+        if (this.phase.kind !== "accusation" || this.early.has(p.id) || p.id === this.insiderId) return;
         this.accusations.set(p.id, { guestId: msg.guestId, treasureId: msg.treasureId });
+        if (this.insiderId && msg.insiderVote && msg.insiderVote !== p.id && this.players.has(msg.insiderVote)) this.votes.set(p.id, msg.insiderVote);
         this.broadcastRoom();
         this.checkEarlyEnd();
         break;
@@ -298,6 +305,10 @@ export class Game {
     this.accusations.clear();
     this.early.clear();
     this.tipsSent.clear();
+    this.votes.clear();
+    // 内通者モード: 人間が3人以上いるときだけ、人間の中から1人を選ぶ
+    const humans = [...this.players.values()].filter((p) => !p.cpu && p.connected);
+    this.insiderId = this.insiderMode && humans.length >= INSIDER_MIN_PLAYERS ? humans[Math.floor(this.io.rng() * humans.length)].id : null;
     const notice = makeNotice(this.io.rng, this.caseFile);
     for (const p of this.players.values()) {
       p.clues = [notice];
@@ -306,6 +317,7 @@ export class Game {
     const endsAt = this.io.now() + this.timings.introMs;
     this.setPhase({ kind: "intro", endsAt, notice: notice.text }, this.timings.introMs, () => this.startRound(1));
     for (const p of this.players.values()) if (!p.cpu) this.send(p.id, { t: "clues", clues: p.clues });
+    this.sendRole();
   }
 
   private startRound(round: number) {
@@ -478,8 +490,14 @@ export class Game {
     }
   }
 
+  private sendRole() {
+    const c = this.caseFile;
+    if (!c || !this.insiderId) return;
+    this.send(this.insiderId, { t: "role", role: "insider", culpritId: c.culpritId, treasureId: c.treasureId });
+  }
+
   private earlyAccuse(p: Player, guestId: number, treasureId: number) {
-    if (this.phase.kind !== "roundResult" || this.early.has(p.id)) return;
+    if (this.phase.kind !== "roundResult" || this.early.has(p.id) || p.id === this.insiderId) return;
     this.early.set(p.id, { guestId, treasureId, round: this.phase.round });
     this.broadcastRoom();
   }
@@ -487,6 +505,8 @@ export class Game {
   private startAccusation() {
     this.accusations.clear();
     for (const [id, a] of this.early) this.accusations.set(id, { guestId: a.guestId, treasureId: a.treasureId });
+    // 内通者は告発しない(全員そろったかの判定では済んだことにする)
+    if (this.insiderId) this.accusations.set(this.insiderId, { guestId: -1, treasureId: -1 });
     const endsAt = this.io.now() + this.timings.accusationMs;
     this.setPhase({ kind: "accusation", endsAt }, this.timings.accusationMs, () => this.finish());
     for (const cpu of this.cpus()) {
@@ -512,7 +532,7 @@ export class Game {
     if (this.phase.kind !== "accusation" || !this.caseFile) return;
     const c = this.caseFile;
     const accusations = [...this.players.values()].map((p) => {
-      const a = this.accusations.get(p.id);
+      const a = p.id === this.insiderId ? undefined : this.accusations.get(p.id);
       let points = 0;
       if (a?.guestId === c.culpritId) points += SCORE_CULPRIT;
       if (a?.treasureId === c.treasureId) points += SCORE_TREASURE;
@@ -529,10 +549,32 @@ export class Game {
         ...(e ? { early: e.round, bonus } : {}),
       };
     });
+    let insider: FinaleResult["insider"];
+    const ins = this.insiderId ? this.players.get(this.insiderId) : undefined;
+    if (ins) {
+      const detectives = [...this.players.values()].filter((p) => p.id !== ins.id);
+      const misses = detectives.filter((p) => this.accusations.get(p.id)?.guestId !== c.culpritId).length;
+      const points = misses * INSIDER_PER_MISS;
+      ins.score += points;
+      const votes = detectives
+        .filter((p) => !p.cpu)
+        .map((p) => {
+          const target = this.votes.get(p.id) ?? null;
+          const correct = target === ins.id;
+          if (correct) {
+            p.score += INSIDER_VOTE_POINTS;
+            const row = accusations.find((x) => x.playerId === p.id);
+            if (row) row.points += INSIDER_VOTE_POINTS;
+          }
+          return { playerId: p.id, name: p.name, target, correct };
+        });
+      insider = { playerId: ins.id, name: ins.name, points, votes };
+    }
     const result: FinaleResult = {
       culpritId: c.culpritId,
       treasureId: c.treasureId,
-      accusations,
+      ...(insider ? { insider } : {}),
+      accusations: accusations.filter((x) => x.playerId !== this.insiderId),
       finalScores: [...this.players.values()]
         .map((p) => ({ playerId: p.id, name: p.name, score: p.score }))
         .sort((a, b) => b.score - a.score),
@@ -567,6 +609,7 @@ export class Game {
       treasures: this.caseFile?.treasures ?? [],
       accusedIds: [...this.accusations.keys()],
       earlyAccused: [...this.early].map(([playerId, e]) => ({ playerId, round: e.round })),
+      insiderMode: this.insiderMode,
       readyIds: [...this.ready],
       difficulty: this.difficulty,
       serverTime: this.io.now(),

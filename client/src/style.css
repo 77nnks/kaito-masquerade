@@ -12,7 +12,7 @@
   --wine-hi: #8c1f3a;
   --panel: rgba(26, 17, 38, 0.88);
   --ink: #f1e7d0;
-  --muted: #a99bb8;
+  --muted: #c9bdd6;
   --gold: #d9b45a;
   --gold-hi: #f6dc8c;
   --gold-lo: #8a6a26;
@@ -66,7 +66,7 @@ button {
 }
 button:hover:not(:disabled) { filter: brightness(1.25); background: linear-gradient(180deg, #3b2450, #22142f); }
 button:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
-button:disabled { opacity: 0.45; cursor: default; }
+button:disabled { opacity: 0.55; cursor: default; }
 button.primary {
   color: #24160c; font-weight: 700;
   background: linear-gradient(180deg, var(--gold-hi), var(--gold) 45%, #b08a3a);
@@ -554,11 +554,11 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 .us-stolen { font-size: 1.2em; display: flex; align-items: center; gap: 8px; }
 .us-skip { position: absolute; bottom: 18px; color: var(--muted); }
 /* CPUライバルのつぶやき */
-.chatter-stack { position: fixed; left: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 360px; }
-.chatter { background: rgba(20, 13, 28, 0.94); border: 1px solid var(--gold-lo); border-radius: 12px 12px 12px 2px; padding: 8px 12px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); animation: chat-in 0.3s ease-out; transition: opacity 0.4s; font-size: 0.95em; }
-.chatter b:first-child { display: block; color: var(--gold); font-size: 0.8em; margin-bottom: 2px; }
+.chatter-stack { position: fixed; left: 22px; top: 62px; z-index: 40; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: 560px; }
+.chatter { background: #1a1124; border: 1px solid var(--gold-lo); border-radius: 2px 12px 12px 12px; padding: 6px 12px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); animation: chat-in 0.3s ease-out; transition: opacity 0.4s; font-size: 0.95em; }
+.chatter b:first-child { color: var(--gold); font-size: 0.85em; margin-right: 8px; }
 .chatter.out { opacity: 0; }
-@keyframes chat-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes chat-in { from { opacity: 0; transform: translateY(-8px); } }
 /* 幕間の出来事: 明かりが一瞬消える */
 .clue-event .tag { background: #3d2a5c; }
 .clue-card.clue-event { margin-top: 12px; animation: blackout 1.6s ease-out; }
@@ -591,3 +591,20 @@ b.gold { color: var(--gold-hi); }
 .tip-box .chip.selected { color: var(--gold-hi); }
 .tip-done { text-align: center; color: var(--muted); margin-top: 10px; }
 .clue-tip .tag { background: #2f6b5a; }
+/* 内通者モード */
+.insider-opt { margin: 10px 0; }
+.insider-toggle.on { border-color: #c0485f; color: #ffb3c0; }
+.insider-card { background: linear-gradient(180deg, #3a0f1e, #200810); border: 1px solid #c0485f; padding: 12px 16px; margin: 12px 0; box-shadow: 0 0 18px rgba(192, 72, 95, 0.35); }
+.insider-card .tag { color: #ffb3c0; font-weight: 700; letter-spacing: 0.1em; margin-bottom: 6px; }
+.insider-body { display: flex; gap: 14px; align-items: center; }
+.insider-body p { margin: 4px 0; }
+.insider-warn { color: #ffb3c0; }
+.insider-note { color: #ffb3c0; font-size: 0.85em; text-align: center; margin: 0 0 6px; }
+.vote-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.vote-row .chip { padding: 4px 12px; clip-path: none; border-radius: 16px; font-size: 0.9em; }
+.insider-result { margin: 12px 0; padding: 10px 14px; border: 1px solid #c0485f; background: rgba(58, 15, 30, 0.6); }
+.insider-result ul { margin: 6px 0 0; }
+/* 見やすさ: 背景の絵の上に直接のる小さな文字は、明るめの色と影で読みやすくする */
+.stage > * > p.muted, .stage > * > .muted, .stage .early-box .muted, .stage .ready-bar .muted, .mg-status { color: #d6cbe0; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
+.stage .muted { text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
+.clue-card .muted, .notice .muted { text-shadow: none; }
