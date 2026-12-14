@@ -37,7 +37,8 @@ client/                  Tauri アプリ
   src/avatars.ts         探偵の顔(8種類)
   src/achievements.ts    実績の判定と記録(localStorage)
   src/items.ts           絵で解くミニゲームの品・宝石・肖像画の絵(パラメータから描く)
-  src/music.ts           BGM(合成。manifest.json の bgm-* で差し替え可)
+  src/music.ts           BGM(合成。種類 classic/comical/edm × 場面。manifest.json の bgm-<場面> / bgm-<種類>-<場面> で差し替え可)
+  src/settings.ts        設定画面(Esc)。値は src/prefs.ts(localStorage の km.settings)
   src/guests.ts          招待客12人の影絵(推理の特徴は必ず見える位置に描く)
   src/rooms.ts           館の部屋の背景(ミニゲームごとに切り替え)
   src/art.ts             タイトル画・指紋・盗品の絵

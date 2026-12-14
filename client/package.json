@@ -16,6 +16,7 @@
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/cinzel-decorative": "^5.3.1",
-    "@fontsource/shippori-mincho": "^5.3.1"
+    "@fontsource/shippori-mincho": "^5.3.1",
+    "@tauri-apps/api": "^2.13.0"
   }
 }
