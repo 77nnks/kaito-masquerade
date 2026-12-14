@@ -625,3 +625,24 @@ b.gold { color: var(--gold-hi); }
 .nb-count { display: flex; justify-content: space-around; margin: 4px 0 8px; font-size: 0.9em; }
 .nb-count b { font-size: 1.35em; color: var(--gold-hi); margin: 0 2px; font-family: var(--latin); }
 .nb-count .one b { color: var(--ok); }
+/* 結末: みんなの手帳 */
+.all-notebooks { margin: 14px 0; border: 1px solid rgba(217, 180, 90, 0.35); background: rgba(20, 13, 28, 0.8); padding: 8px 12px; }
+.all-notebooks summary { cursor: pointer; color: var(--gold); }
+.all-notebooks .books { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+.all-notebooks .book h4 { margin: 0 0 6px; color: var(--gold-hi); }
+.all-notebooks ol { padding-left: 18px; margin: 0; font-size: 0.88em; }
+.all-notebooks li { margin-bottom: 5px; }
+.all-notebooks .tag { margin-right: 4px; }
+.truth { font-size: 0.8em; padding: 0 5px; }
+.truth.ok { background: var(--ok); color: #0d2018; }
+.truth.lie { background: #c0485f; color: #fff; }
+.copy-code { padding: 2px 10px; font-size: 0.8em; clip-path: none; border-radius: 4px; vertical-align: middle; }
+/* ミニゲームの練習 */
+.practice-screen { max-width: 1000px; margin: 0 auto; padding: 3vh 0 4vh; }
+.practice-screen .difficulty { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.practice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 16px 0; }
+.practice-game { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; clip-path: none; }
+.practice-game small { color: var(--muted); font-size: 0.75em; }
+.practice-actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.practice-time { width: 100%; margin: 0 0 6px; font-size: 1.2em; color: var(--gold-hi); }
+.practice-time b { color: var(--ok); }

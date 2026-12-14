@@ -576,9 +576,18 @@ export class Game {
         });
       insider = { playerId: ins.id, name: ins.name, points, votes };
     }
+    // 全員の手帳(うわさ・メモは、怪盗を「怪盗ではない」と言っていたら嘘)
+    const notebooks = [...this.players.values()].map((p) => ({
+      playerId: p.id,
+      name: p.name,
+      clues: p.clues
+        .filter((cl) => cl.kind !== "notice" && cl.kind !== "event")
+        .map((cl) => (cl.kind === "rumor" || cl.kind === "tip" ? { ...cl, truth: !(cl.clears ?? []).includes(c.culpritId) } : cl)),
+    }));
     const result: FinaleResult = {
       culpritId: c.culpritId,
       treasureId: c.treasureId,
+      notebooks,
       ...(insider ? { insider } : {}),
       accusations: accusations.filter((x) => x.playerId !== this.insiderId),
       finalScores: [...this.players.values()]

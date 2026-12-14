@@ -300,6 +300,8 @@ export interface FinaleResult {
   accusations: { playerId: string; name: string; guestId: number | null; treasureId: number | null; points: number; early?: number; bonus?: number }[];
   finalScores: { playerId: string; name: string; score: number }[];
   insider?: InsiderResult;
+  /** 結末で全員の手帳を見せる。うわさとメモには、本当だったかどうかを付ける */
+  notebooks?: { playerId: string; name: string; clues: (Clue & { truth?: boolean })[] }[];
 }
 
 /** 内通者モードの結末 */
