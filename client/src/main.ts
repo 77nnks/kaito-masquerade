@@ -1387,7 +1387,7 @@ function finaleScreen(): HTMLElement {
     ${winner ? `<p class="winner">${faceOf(winner.playerId, 56, "winner-face")}名探偵は ${esc(winner.name)}!</p>` : ""}
     ${soloVerdict(f)}
   </div>`);
-  if (!judged.has(f)) {
+  if (!judged.has(f) && !alreadyJudged(f)) {
     judged.add(f);
     const fresh = judgeFinale({
       myId: state.myId ?? "",
@@ -1409,6 +1409,22 @@ function finaleScreen(): HTMLElement {
 
 const unmaskPlayed = new WeakSet<FinaleResult>();
 const judged = new WeakSet<FinaleResult>();
+
+/**
+ * 同じ試合を二度数えないための印(入り直すと結末が送り直されるため)。
+ * 対戦の部屋だけ端末に覚えておく(1人モードは結末が送り直されない)
+ */
+function alreadyJudged(f: FinaleResult): boolean {
+  if (state.solo) return false;
+  const key = `${state.code}|${f.culpritId}|${f.treasureId}|${f.finalScores.map((s) => `${s.playerId}:${s.score}`).join(",")}`;
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(localStorage.getItem("km.judged") ?? "[]");
+  } catch {}
+  if (seen.includes(key)) return true;
+  localStorage.setItem("km.judged", JSON.stringify([...seen, key].slice(-30)));
+  return false;
+}
 
 /** 新しく取った実績を右下に出す */
 function showAchievementToast(list: AchievementDef[]) {

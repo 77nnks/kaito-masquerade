@@ -943,7 +943,13 @@ describe("影絵合わせ・香水の調合", () => {
     }
   });
 
-  it("香水の調合: 割合が同じなら正解、ちがえば不正解", () => {
+  it("香水の調合: 見本と同じ色になれば正解(割合が同じ・丸めて同じ色になる別の割合も)", () => {
+    // 3,3,4 と 2,2,3 は同じ色になる
+    const bases = ["#d6304a", "#e8c230", "#f08a3c"];
+    expect(mixPerfume(bases, [3, 3, 4])).toBe(mixPerfume(bases, [2, 2, 3]));
+  });
+
+  it("香水の調合: 割合が同じなら正解、ちがう色なら不正解", () => {
     for (let s = 0; s < 100; s++) {
       for (const level of [1, 2, 3] as const) {
         const g = generatePerfume(seededRng(s), level);
@@ -952,7 +958,8 @@ describe("影絵合わせ・香水の調合", () => {
         expect(g.check!(g.answer)).toBe(true);
         if (d.every((x) => x * 2 <= g.puzzle.maxDrops)) expect(g.check!(d.map((x) => x * 2).join(","))).toBe(true);
         const other = d.map((x, i) => (i === 0 ? (x % g.puzzle.maxDrops) + 1 : x));
-        if (perfumeRatioKey(other) !== perfumeRatioKey(d)) expect(g.check!(other.join(","))).toBe(false);
+        if (mixPerfume(g.puzzle.bases, other) !== g.puzzle.target) expect(g.check!(other.join(","))).toBe(false);
+        expect(perfumeRatioKey(d.map((x) => x * 2))).toBe(perfumeRatioKey(d));
         expect(g.check!(d.map(() => 0).join(","))).toBe(false);
       }
     }

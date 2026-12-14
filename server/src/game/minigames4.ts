@@ -81,7 +81,6 @@ export function generatePerfume(rng: Rng, level: Level = 2): Generated<PerfumePu
   } while (n > 1 && drops.every((d) => d === drops[0]) && level > 1);
   const target = mixPerfume(bases, drops)!;
   const answer = drops.join(",");
-  const key = perfumeRatioKey(drops);
   const parse = (g: number | string) =>
     String(g)
       .split(",")
@@ -91,7 +90,8 @@ export function generatePerfume(rng: Rng, level: Level = 2): Generated<PerfumePu
     answer,
     check: (g) => {
       const d = parse(g);
-      return d.length === n && d.some((x) => x > 0) && perfumeRatioKey(d) === key;
+      // 見た目の色が見本と同じなら正解(割合がちがっても、丸めた色が同じになることがある)
+      return d.length === n && d.some((x) => x > 0) && mixPerfume(bases, d) === target;
     },
     wrongPenaltyMs: 3000,
   };
