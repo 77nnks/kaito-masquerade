@@ -15,7 +15,9 @@ before=$(git show "$BASE:$FILE" | grep -oE 'PROTOCOL_VERSION = [0-9]+' || echo n
 after=$(grep -oE 'PROTOCOL_VERSION = [0-9]+' "$FILE")
 echo "変わった行:"; echo "$CHANGED"
 echo "版: $before → $after"
-if [ "$before" = "$after" ]; then
-  echo "::error file=$FILE::通信の形が変わっています。古いアプリが止まらないよう PROTOCOL_VERSION を1つ上げてください"
+b=${before##* }; a=${after##* }
+if [ "$b" = none ]; then exit 0; fi
+if [ "$a" -le "$b" ]; then
+  echo "::error file=$FILE::通信の形が変わっています。古いアプリが止まらないよう PROTOCOL_VERSION を1つ上げてください(下げてはいけません)"
   exit 1
 fi
