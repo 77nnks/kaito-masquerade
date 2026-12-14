@@ -1,18 +1,21 @@
 // 効果音。public/assets/manifest.json の sfx に登録された音があればそれを鳴らし、なければ WebAudio で合成する
 import { sfxUrl } from "./assets";
+import { BASE_VOLUME, onPrefs, prefs, setPrefs, volumeOf } from "./prefs";
 export type SfxName = "click" | "hover" | "correct" | "wrong" | "tick" | "phase" | "reveal" | "count" | "go" | "clue";
 
-const MUTE_KEY = "km.muted";
 let ctx: AudioContext | null = null;
 const fileCache = new Map<SfxName, HTMLAudioElement | null>();
 
 export function isMuted(): boolean {
-  return localStorage.getItem(MUTE_KEY) === "1";
+  return !prefs().sfxOn || volumeOf("sfx") === 0;
 }
 
 export function setMuted(m: boolean) {
-  localStorage.setItem(MUTE_KEY, m ? "1" : "0");
+  setPrefs({ sfxOn: !m });
 }
+
+/** 初期値の音量を1としたときの、いまの効果音の大きさ */
+const sfxRatio = () => volumeOf("sfx") / BASE_VOLUME;
 
 let sfxBus: GainNode | null = null;
 
@@ -36,7 +39,7 @@ function bus(a: AudioContext): AudioNode {
     comp.threshold.value = -12;
     comp.connect(a.destination);
     sfxBus = a.createGain();
-    sfxBus.gain.value = 1.8;
+    sfxBus.gain.value = 1.8 * sfxRatio();
     sfxBus.connect(comp);
   }
   return sfxBus;
@@ -54,6 +57,10 @@ export function unlockAudio() {
   src.start(0);
 }
 
+onPrefs((_p, changed) => {
+  if (sfxBus && changed.some((k) => k === "master" || k === "sfx" || k === "sfxOn")) sfxBus.gain.value = 1.8 * sfxRatio();
+});
+
 function tone(freq: number, dur: number, type: OscillatorType = "sine", gain = 0.12, delay = 0, slideTo?: number) {
   const a = audio();
   if (!a) return;
@@ -70,6 +77,91 @@ function tone(freq: number, dur: number, type: OscillatorType = "sine", gain = 0
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }
+
+let noiseBuf: AudioBuffer | null = null;
+/** 雑音(太鼓・拍手・シャカシャカ用) */
+function noise(dur: number, gain: number, freq: number, type: BiquadFilterType = "bandpass", delay = 0) {
+  const a = audio();
+  if (!a) return;
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, a.sampleRate * 0.5, a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = a.currentTime + delay;
+  const src = a.createBufferSource();
+  src.buffer = noiseBuf;
+  const f = a.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  const g = a.createGain();
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(bus(a));
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+/** びよーん(ゆれながら音程が動く) */
+function boing(from: number, to: number, dur: number, gain: number, delay = 0) {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator();
+  const lfo = a.createOscillator();
+  const lfoGain = a.createGain();
+  const g = a.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  lfo.frequency.value = 18;
+  lfoGain.gain.value = from * 0.06;
+  lfo.connect(lfoGain).connect(o.frequency);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(bus(a));
+  o.start(t);
+  lfo.start(t);
+  o.stop(t + dur + 0.02);
+  lfo.stop(t + dur + 0.02);
+}
+
+/** にぎやかな効果音(ポン・びよーん・ファンファーレなど) */
+const COMICAL: Record<SfxName, () => void> = {
+  click: () => tone(1200, 0.07, "sine", 0.12, 0, 500),
+  hover: () => tone(1800, 0.03, "sine", 0.025),
+  correct: () => {
+    [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.14, "square", 0.05, i * 0.05));
+    tone(2637, 0.4, "triangle", 0.07, 0.2);
+    noise(0.15, 0.05, 9000, "highpass", 0.2);
+  },
+  wrong: () => {
+    boing(500, 120, 0.5, 0.13);
+    tone(140, 0.18, "square", 0.05, 0.05);
+    tone(120, 0.25, "square", 0.05, 0.25);
+  },
+  tick: () => noise(0.03, 0.08, 3000, "bandpass"),
+  phase: () => {
+    for (let i = 0; i < 10; i++) noise(0.05, 0.05 + i * 0.006, 1800, "bandpass", i * 0.04);
+    tone(523, 0.12, "square", 0.05, 0.42);
+    tone(784, 0.4, "square", 0.05, 0.54);
+    noise(0.5, 0.07, 6000, "highpass", 0.54);
+  },
+  reveal: () => {
+    [523, 659, 784].forEach((f, i) => tone(f, 0.1, "square", 0.05, i * 0.09));
+    [1047, 1319, 1568].forEach((f) => tone(f, 0.7, "sawtooth", 0.025, 0.3));
+    noise(0.6, 0.08, 7000, "highpass", 0.3);
+  },
+  count: () => tone(880, 0.1, "square", 0.06, 0, 1320),
+  go: () => {
+    boing(300, 1600, 0.35, 0.1);
+    noise(0.25, 0.08, 5000, "highpass", 0.3);
+  },
+  clue: () => {
+    [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, 0.12, "sine", 0.06, i * 0.045));
+  },
+};
 
 const SYNTH: Record<SfxName, () => void> = {
   click: () => tone(880, 0.06, "triangle", 0.08),
@@ -98,6 +190,10 @@ const SYNTH: Record<SfxName, () => void> = {
 
 export function sfx(name: SfxName) {
   if (isMuted()) return;
+  if (prefs().sfxStyle === "comical") {
+    COMICAL[name]();
+    return;
+  }
   if (!fileCache.has(name)) {
     const url = sfxUrl(name);
     fileCache.set(name, url ? new Audio(url) : null);
@@ -105,7 +201,7 @@ export function sfx(name: SfxName) {
   const file = fileCache.get(name);
   if (file) {
     const c = file.cloneNode() as HTMLAudioElement;
-    c.volume = 0.6;
+    c.volume = Math.min(1, 0.6 * sfxRatio());
     void c.play().catch(() => SYNTH[name]());
   } else {
     SYNTH[name]();

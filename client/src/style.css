@@ -652,8 +652,6 @@ b.gold { color: var(--gold-hi); }
 /* 文字を大きめにする設定 */
 html.big-text { font-size: 112%; }
 html.big-text .layout { grid-template-columns: 1fr 320px; }
-.sound-ctl .text-btn { font-weight: 700; }
-.sound-ctl .text-btn.on { background: var(--gold); color: #24160c; }
 .join-row .join { white-space: nowrap; }
 /* 結末: 名場面 */
 .highlights { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
@@ -843,3 +841,46 @@ html.big-text .layout { grid-template-columns: 1fr 320px; }
 .nb-guest .traits.icons .ti { padding: 1px 2px; }
 .nb-guest .traits.icons .ti b { width: 1.15em; height: 1.15em; }
 .verdict p.small { font-size: 0.55em; margin: 4px 0 0; }
+
+/* ================= 設定画面(Esc) ================= */
+.sound-ctl .settings-btn { font-size: 1.15em; }
+.settings-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(8, 5, 12, 0.82); display: flex; align-items: center; justify-content: center; padding: 4vh 4vw; }
+.settings-panel {
+  width: min(820px, 94vw); height: min(520px, 88vh); display: flex; flex-direction: column;
+  background: linear-gradient(180deg, #221532, #150d20); border: 1px solid var(--gold-lo);
+  box-shadow: 0 0 0 1px rgba(246, 220, 140, 0.15), 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.settings-head { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--gold-lo); }
+.settings-head h2 { margin: 0; color: var(--gold); letter-spacing: 0.2em; font-size: 1.3em; }
+.settings-note { color: #ffcf8a; font-size: 0.85em; }
+.settings-close { margin-left: auto; padding: 6px 14px; font-size: 0.9em; }
+kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 2px; border: 1px solid var(--gold-lo); border-radius: 4px; background: rgba(0, 0, 0, 0.35); font-family: var(--latin); font-size: 0.8em; text-align: center; color: var(--gold-hi); }
+.settings-body { flex: 1; display: grid; grid-template-columns: 150px 1fr; min-height: 0; }
+.settings-tabs { display: flex; flex-direction: column; gap: 8px; padding: 18px 12px; border-right: 1px solid rgba(138, 106, 38, 0.5); }
+.settings-tabs button { text-align: left; padding: 10px 16px; }
+.settings-tabs button.on, .set-choices button.on, .set-toggle.on, .bgm-card.on {
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold) 55%, var(--gold-lo)); color: #2a1a08; font-weight: 700;
+}
+.settings-page { padding: 20px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+.set-row { display: grid; grid-template-columns: 150px 1fr auto auto; align-items: center; gap: 14px; }
+.set-row.choice { grid-template-columns: 150px 1fr; }
+.set-label { color: var(--muted); }
+.set-val { width: 2.5em; text-align: right; font-family: var(--latin); color: var(--gold-hi); }
+.set-toggle { width: 56px; padding: 6px 0; }
+.set-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-choices button { padding: 7px 16px; font-size: 0.92em; }
+.set-hint { margin: 0; color: var(--muted); font-size: 0.88em; }
+.set-try, .set-reset { padding: 7px 18px; font-size: 0.92em; justify-self: start; grid-column: 2 / span 3; }
+.set-reset.armed { background: #8c1f3a; border-color: #c0485f; color: #fff; }
+input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; padding: 0; border: none; border-radius: 3px; background: linear-gradient(90deg, var(--gold-lo), var(--gold)); box-shadow: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--gold-hi); border: 2px solid #5a3f12; }
+input[type="range"]:disabled { opacity: 0.35; cursor: default; }
+.bgm-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.bgm-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; text-align: left; padding: 16px; min-height: 120px; clip-path: none; border-radius: 6px; letter-spacing: 0.03em; }
+.bgm-name { font-size: 1.1em; font-weight: 700; }
+.bgm-desc { font-size: 0.85em; line-height: 1.5; opacity: 0.9; }
+.keys-table { border-collapse: collapse; }
+.keys-table td { padding: 8px 14px 8px 0; }
+.keys-table td:first-child { white-space: nowrap; }
+/* 画面の動きを控えめに */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

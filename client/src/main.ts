@@ -35,8 +35,9 @@ import { type Room, roomBg } from "./rooms";
 import { imageUrl, loadAssets } from "./assets";
 import { howToCard, needsHowTo } from "./howto";
 import { decorateTraits, traitChips } from "./traits";
-import { type Track, isBgmOn, playTrack, setBgm } from "./music";
-import { isMuted, setMuted, sfx, unlockAudio } from "./sfx";
+import { type Track, followScene, playTrack } from "./music";
+import { initSettings, openSettings } from "./settings";
+import { sfx, unlockAudio } from "./sfx";
 import { el, esc } from "./dom";
 import { randomDetectiveName } from "./names";
 import { type MinigameView, mountMinigame } from "./minigames";
@@ -454,41 +455,10 @@ function countdown(area: HTMLElement, done: () => void) {
   );
 }
 
-/** 画面の左下の音の切り替え(効果音・BGM) */
+/** 右上の歯車ボタン(設定画面を開く)。Esc キーでも開ける */
 function soundControls(): HTMLElement {
-  const box = el(`<div class="sound-ctl"><button class="text-btn" title="文字の大きさ">文</button><button class="sfx-btn"></button><button class="bgm-btn"></button></div>`);
-  // 文字の大きさ(標準/大きめ)。見やすさのための切り替え
-  const textBtn = box.querySelector<HTMLButtonElement>(".text-btn")!;
-  const applyText = () => {
-    const big = localStorage.getItem("km.bigText") === "1";
-    document.documentElement.classList.toggle("big-text", big);
-    textBtn.classList.toggle("on", big);
-    textBtn.title = big ? "文字の大きさ: 大きめ(クリックで標準)" : "文字の大きさ: 標準(クリックで大きめ)";
-  };
-  textBtn.addEventListener("click", () => {
-    localStorage.setItem("km.bigText", localStorage.getItem("km.bigText") === "1" ? "0" : "1");
-    applyText();
-  });
-  applyText();
-  const sfxBtn = box.querySelector<HTMLButtonElement>(".sfx-btn")!;
-  const bgmBtn = box.querySelector<HTMLButtonElement>(".bgm-btn")!;
-  const label = () => {
-    sfxBtn.textContent = isMuted() ? "🔇" : "🔊";
-    sfxBtn.title = isMuted() ? "効果音: 切(クリックで入)" : "効果音: 入(クリックで切)";
-    sfxBtn.classList.toggle("off", isMuted());
-    bgmBtn.textContent = "♪";
-    bgmBtn.title = isBgmOn() ? "BGM: 入(クリックで切)" : "BGM: 切(クリックで入)";
-    bgmBtn.classList.toggle("off", !isBgmOn());
-  };
-  sfxBtn.addEventListener("click", () => {
-    setMuted(!isMuted());
-    label();
-  });
-  bgmBtn.addEventListener("click", () => {
-    setBgm(!isBgmOn(), trackFor());
-    label();
-  });
-  label();
+  const box = el(`<div class="sound-ctl"><button class="settings-btn" title="設定(Esc)" aria-label="設定">⚙</button></div>`);
+  box.querySelector(".settings-btn")!.addEventListener("click", () => openSettings());
   return box;
 }
 const soundBox = soundControls();
@@ -524,6 +494,8 @@ const unlock = () => {
 };
 document.addEventListener("pointerdown", unlock, { capture: true });
 document.addEventListener("keydown", unlock, { capture: true });
+followScene(trackFor);
+initSettings({ scene: trackFor, inGame: () => !!(state.conn && state.code) });
 
 function ornateTitle(en: string, ja: string): string {
   return `<div class="ornate-title"><span class="en">${en}</span><span class="ja">${ja}</span></div>`;
