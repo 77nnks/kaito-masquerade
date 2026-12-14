@@ -43,6 +43,7 @@
 | `bg-study` | img/bg-study.webp | 1920×1080 | 「指紋照合」 | |
 | `bg-library` | img/bg-library.webp | 1920×1080 | 「暗号解読」 | |
 | `bg-monitor` | img/bg-monitor.webp | 1920×1080 | 「防犯カメラの記憶」 | |
+| `camera-map` | img/camera-map.webp | 1536×1024 | 「防犯カメラの記憶」の見取り図 | ChatGPT 製。大広間を真上から見た図で、左上=柱時計・上中央=大階段・右上=暖炉・左下=窓・下中央=グランドピアノ・右下=扉。人物と文字なし。目印の札の位置は `client/src/camera.ts` の ART_POS |
 | `bg-vault` | img/bg-vault.webp | 1920×1080 | 「金庫破り」 | |
 | `bg-garden` | img/bg-garden.webp | 1920×1080 | 「足跡をたどれ」 | |
 | `bg-staircase` | img/bg-staircase.webp | 1920×1080 | 告発 | |

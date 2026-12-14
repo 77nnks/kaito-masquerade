@@ -1138,3 +1138,5 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .mg-area.gave-up > *:not(.giveup-cover) { pointer-events: none; filter: grayscale(0.7) brightness(0.55); }
 .giveup-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5; }
 .giveup-cover p { background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 16px 26px; font-size: 1.15em; max-width: 80%; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.cam-map.cam-map-art { aspect-ratio: 3 / 2; }
+.cam-map-art .cam-mark-label { font-size: 1em; padding: 2px 12px; }
