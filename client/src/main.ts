@@ -182,6 +182,9 @@ function onServer(msg: ServerMsg) {
     case "clues":
       state.clues = msg.clues;
       break;
+    case "chatter":
+      showChatter(msg.name, msg.text);
+      return;
     case "finale":
       state.finale = msg.result;
       break;
@@ -218,6 +221,7 @@ function render() {
       const scr = state.view === "cases" ? casesScreen() : titleScreen();
       scr.classList.add("screen-in");
       app.append(scr);
+      placeSoundControls();
       return;
     }
     app.append(
@@ -355,9 +359,11 @@ function soundControls(): HTMLElement {
   const sfxBtn = box.querySelector<HTMLButtonElement>(".sfx-btn")!;
   const bgmBtn = box.querySelector<HTMLButtonElement>(".bgm-btn")!;
   const label = () => {
-    sfxBtn.textContent = isMuted() ? "🔇 効果音" : "🔊 効果音";
+    sfxBtn.textContent = isMuted() ? "🔇" : "🔊";
+    sfxBtn.title = isMuted() ? "効果音: 切(クリックで入)" : "効果音: 入(クリックで切)";
     sfxBtn.classList.toggle("off", isMuted());
-    bgmBtn.textContent = isBgmOn() ? "♪ BGM" : "♪ BGM 切";
+    bgmBtn.textContent = "♪";
+    bgmBtn.title = isBgmOn() ? "BGM: 入(クリックで切)" : "BGM: 切(クリックで入)";
     bgmBtn.classList.toggle("off", !isBgmOn());
   };
   sfxBtn.addEventListener("click", () => {
@@ -371,7 +377,15 @@ function soundControls(): HTMLElement {
   label();
   return box;
 }
-document.body.append(soundControls());
+const soundBox = soundControls();
+document.body.append(soundBox);
+/** 音の切り替えは、ゲーム中は上の帯の右端に、タイトルなどでは右上の角に置く */
+function placeSoundControls() {
+  const bar = app.querySelector<HTMLElement>(".topbar");
+  if (bar) bar.append(soundBox);
+  else if (soundBox.parentElement !== document.body) document.body.append(soundBox);
+  soundBox.classList.toggle("in-bar", !!bar);
+}
 
 /** 場面ごとの曲 */
 function trackFor(): Track {
@@ -432,6 +446,7 @@ function renderTopbar() {
           `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
+  placeSoundControls();
   tickTimer();
 }
 
@@ -949,6 +964,22 @@ function finaleScreen(): HTMLElement {
 }
 
 const unmaskPlayed = new WeakSet<FinaleResult>();
+
+/** CPUライバルのつぶやきを画面の左下に吹き出しで出す */
+function showChatter(name: string, text: string) {
+  let stack = document.querySelector<HTMLElement>(".chatter-stack");
+  if (!stack) {
+    stack = el(`<div class="chatter-stack"></div>`);
+    document.body.append(stack);
+  }
+  const b = el(`<div class="chatter"><b>${esc(name)}</b>${withFaces(text, state.guests, 20)}</div>`);
+  stack.append(b);
+  while (stack.children.length > 3) stack.firstElementChild?.remove();
+  window.setTimeout(() => {
+    b.classList.add("out");
+    window.setTimeout(() => b.remove(), 400);
+  }, 6500);
+}
 
 /** 正体を明かす演出: 影になった招待客をスポットライトが渡り歩き、怪盗で止まって仮面が外れる */
 function unmaskShow(culprit: Guest, treasure: Treasure): HTMLElement {

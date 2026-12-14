@@ -172,8 +172,9 @@ input::placeholder { color: #9a8a72; }
 .or { text-align: center; color: var(--muted); font-size: 0.85em; letter-spacing: 0.3em; }
 details.server { color: var(--muted); font-size: 0.85em; }
 details.server input { width: 70%; margin: 6px 6px 0 0; }
-.sound-ctl { position: fixed; left: 12px; bottom: 10px; z-index: 40; display: flex; gap: 6px; }
-.sound-ctl button { padding: 4px 10px; font-size: 0.78em; clip-path: none; border-radius: 4px; opacity: 0.85; }
+.sound-ctl { position: fixed; right: 14px; top: 12px; z-index: 40; display: flex; gap: 6px; }
+.sound-ctl.in-bar { position: static; margin-left: 4px; }
+.sound-ctl button { width: 32px; height: 32px; padding: 0; font-size: 0.95em; clip-path: none; border-radius: 50%; opacity: 0.85; display: grid; place-items: center; }
 .sound-ctl button.off { opacity: 0.5; }
 
 /* ================= 共通レイアウト ================= */
@@ -552,3 +553,9 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 .us-name { font-size: 2.2em; color: var(--gold-hi); font-weight: 700; }
 .us-stolen { font-size: 1.2em; display: flex; align-items: center; gap: 8px; }
 .us-skip { position: absolute; bottom: 18px; color: var(--muted); }
+/* CPUライバルのつぶやき */
+.chatter-stack { position: fixed; left: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 360px; }
+.chatter { background: rgba(20, 13, 28, 0.94); border: 1px solid var(--gold-lo); border-radius: 12px 12px 12px 2px; padding: 8px 12px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); animation: chat-in 0.3s ease-out; transition: opacity 0.4s; font-size: 0.95em; }
+.chatter b:first-child { display: block; color: var(--gold); font-size: 0.8em; margin-bottom: 2px; }
+.chatter.out { opacity: 0; }
+@keyframes chat-in { from { opacity: 0; transform: translateY(10px); } }

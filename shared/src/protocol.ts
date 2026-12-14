@@ -302,6 +302,7 @@ export type ServerMsg =
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue }
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
+  | { t: "chatter"; name: string; text: string } // CPUライバルのつぶやき
   | { t: "error"; message: string };
 
 // --- クライアント → サーバー ---

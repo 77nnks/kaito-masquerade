@@ -13,6 +13,7 @@ import type {
   ServerMsg,
 } from "../../../shared/src/protocol";
 import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { accuseLine, roundLine, solvedLine } from "./chatter";
 import { type CaseFile, type Knowledge, generateCase, makeClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
@@ -119,6 +120,11 @@ export class Game {
     private io: GameIO,
     private timings: Timings = DEFAULT_TIMINGS,
   ) {}
+
+  /** CPUのつぶやきを人間の全員に送る */
+  private chatter(cpu: Player, text: string) {
+    for (const p of this.players.values()) if (p.connected && !p.cpu) this.send(p.id, { t: "chatter", name: cpu.name, text });
+  }
 
   private send(playerId: string, msg: ServerMsg) {
     if (this.players.get(playerId)?.cpu) return;
@@ -315,7 +321,13 @@ export class Game {
       const base = 60_000 - 45_000 * skill;
       const t = Math.round(base * (0.7 + this.io.rng() * 0.6));
       const answer = gen.answer;
-      if (t < this.timings.minigameMs) this.afterCpu(t, () => this.onAnswer(cpu, round, answer, t));
+      if (t < this.timings.minigameMs)
+        this.afterCpu(t, () => {
+          this.onAnswer(cpu, round, answer, t);
+          // まだ解いている人がいるときだけ、焦らせるひとこと
+          if (this.phase.kind === "minigame" && [...this.players.values()].some((p) => !p.cpu && p.connected && !this.submissions.get(p.id)?.solved))
+            this.chatter(cpu, solvedLine(this.io.rng));
+        });
     }
   }
 
@@ -393,6 +405,15 @@ export class Game {
     const endsAt = this.io.now() + this.timings.roundResultMs;
     const next = round < this.rounds.length ? () => this.startRound(round + 1) : () => this.startAccusation();
     this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt }, this.timings.roundResultMs, next);
+    // CPUのひとこと(結果画面が出てから少し後に)
+    for (const cpu of this.cpus()) {
+      const c = this.caseFile;
+      this.afterCpu(1500 + Math.round(this.io.rng() * 3000), () => {
+        const r = ranking.find((x) => x.playerId === cpu.id);
+        if (this.phase.kind !== "roundResult" || !r) return;
+        this.chatter(cpu, roundLine(this.io.rng, r.clueKind, c.guests.filter((g) => !cpu.knowledge.eliminatedGuests.has(g.id))));
+      });
+    }
   }
 
   private startAccusation() {
@@ -406,6 +427,7 @@ export class Game {
         const k = cpu.knowledge;
         const guests = this.caseFile.guests.filter((g) => !k.eliminatedGuests.has(g.id));
         const treasures = this.caseFile.treasures.filter((t) => !k.eliminatedTreasures.has(t.id));
+        this.chatter(cpu, accuseLine(this.io.rng, guests.length === 1));
         this.accusations.set(cpu.id, {
           guestId: guests[Math.floor(this.io.rng() * guests.length)].id,
           treasureId: treasures[Math.floor(this.io.rng() * treasures.length)].id,
