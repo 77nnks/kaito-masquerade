@@ -22,3 +22,7 @@ export function roundLine(rng: Rng, kind: ClueKind, remaining: Guest[]): string 
 export function accuseLine(rng: Rng, sure: boolean): string {
   return sure ? pick(rng, ["決まりだ。告発する!", "答えは出た。"]) : pick(rng, ["…賭けるしかないか。", "勘で行くしかない。"]);
 }
+
+export function earlyLine(rng: Rng): string {
+  return pick(rng, ["待ちきれない。今ここで告発する!", "答えはもう出た。先に告発させてもらう。", "最後まで待つ必要はないね。告発だ。"]);
+}

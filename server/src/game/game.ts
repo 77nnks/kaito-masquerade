@@ -12,8 +12,8 @@ import type {
   RoundRanking,
   ServerMsg,
 } from "../../../shared/src/protocol";
-import { LEVEL_SCHEDULE } from "../../../shared/src/protocol";
-import { accuseLine, roundLine, solvedLine } from "./chatter";
+import { EARLY_BONUS, LEVEL_SCHEDULE } from "../../../shared/src/protocol";
+import { accuseLine, earlyLine, roundLine, solvedLine } from "./chatter";
 import { type CaseFile, type Knowledge, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge } from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
@@ -108,6 +108,8 @@ export class Game {
   private answer: number | string | null = null;
   private submissions = new Map<string, Submission>();
   private accusations = new Map<string, { guestId: number; treasureId: number }>();
+  /** 早期告発(捜査結果の画面で、最後を待たずに告発したもの) */
+  private early = new Map<string, { guestId: number; treasureId: number; round: number }>();
   private lastFinale: FinaleResult | null = null;
   private cancelTimer: (() => void) | null = null;
   private pendingNext: (() => void) | null = null;
@@ -240,9 +242,14 @@ export class Game {
         this.onAnswer(p, msg.round, msg.answer, msg.elapsedMs);
         break;
       case "accuse":
-        if (this.phase.kind !== "accusation" || !this.caseFile) return;
+        if (!this.caseFile) return;
         if (!this.caseFile.guests.some((g) => g.id === msg.guestId)) return;
         if (!this.caseFile.treasures.some((t) => t.id === msg.treasureId)) return;
+        if (this.phase.kind === "roundResult" && this.phase.round < this.phase.totalRounds) {
+          this.earlyAccuse(p, msg.guestId, msg.treasureId);
+          return;
+        }
+        if (this.phase.kind !== "accusation" || this.early.has(p.id)) return;
         this.accusations.set(p.id, { guestId: msg.guestId, treasureId: msg.treasureId });
         this.broadcastRoom();
         this.checkEarlyEnd();
@@ -284,6 +291,7 @@ export class Game {
     }
     this.lastFinale = null;
     this.accusations.clear();
+    this.early.clear();
     const notice = makeNotice(this.io.rng, this.caseFile);
     for (const p of this.players.values()) {
       p.clues = [notice];
@@ -419,17 +427,33 @@ export class Game {
       const c = this.caseFile;
       this.afterCpu(1500 + Math.round(this.io.rng() * 3000), () => {
         const r = ranking.find((x) => x.playerId === cpu.id);
-        if (this.phase.kind !== "roundResult" || !r) return;
-        this.chatter(cpu, roundLine(this.io.rng, r.clueKind, c.guests.filter((g) => !cpu.knowledge.eliminatedGuests.has(g.id))));
+        if (this.phase.kind !== "roundResult" || !r || this.early.has(cpu.id)) return;
+        const left = c.guests.filter((g) => !cpu.knowledge.eliminatedGuests.has(g.id));
+        // 1人に絞れたCPUは、ときどき待ちきれずに早期告発する
+        if (left.length === 1 && round < this.rounds.length && this.io.rng() < 0.6) {
+          const ts = c.treasures.filter((t) => !cpu.knowledge.eliminatedTreasures.has(t.id));
+          this.chatter(cpu, earlyLine(this.io.rng));
+          this.earlyAccuse(cpu, left[0].id, ts[Math.floor(this.io.rng() * ts.length)].id);
+          return;
+        }
+        this.chatter(cpu, roundLine(this.io.rng, r.clueKind, left));
       });
     }
   }
 
+  private earlyAccuse(p: Player, guestId: number, treasureId: number) {
+    if (this.phase.kind !== "roundResult" || this.early.has(p.id)) return;
+    this.early.set(p.id, { guestId, treasureId, round: this.phase.round });
+    this.broadcastRoom();
+  }
+
   private startAccusation() {
     this.accusations.clear();
+    for (const [id, a] of this.early) this.accusations.set(id, { guestId: a.guestId, treasureId: a.treasureId });
     const endsAt = this.io.now() + this.timings.accusationMs;
     this.setPhase({ kind: "accusation", endsAt }, this.timings.accusationMs, () => this.finish());
     for (const cpu of this.cpus()) {
+      if (this.early.has(cpu.id)) continue;
       this.afterCpu(2000 + Math.round(this.io.rng() * 4000), () => {
         if (this.phase.kind !== "accusation" || !this.caseFile) return;
         // 手がかりで消せなかった候補から選ぶ
@@ -455,8 +479,18 @@ export class Game {
       let points = 0;
       if (a?.guestId === c.culpritId) points += SCORE_CULPRIT;
       if (a?.treasureId === c.treasureId) points += SCORE_TREASURE;
+      const e = this.early.get(p.id);
+      const bonus = e && a?.guestId === c.culpritId ? (EARLY_BONUS[e.round] ?? 0) : 0;
+      points += bonus;
       p.score += points;
-      return { playerId: p.id, name: p.name, guestId: a?.guestId ?? null, treasureId: a?.treasureId ?? null, points };
+      return {
+        playerId: p.id,
+        name: p.name,
+        guestId: a?.guestId ?? null,
+        treasureId: a?.treasureId ?? null,
+        points,
+        ...(e ? { early: e.round, bonus } : {}),
+      };
     });
     const result: FinaleResult = {
       culpritId: c.culpritId,
@@ -476,6 +510,7 @@ export class Game {
     for (const [id, p] of this.players) if (!p.connected) this.players.delete(id);
     this.caseFile = null;
     this.lastFinale = null;
+    this.early.clear();
     this.setPhase({ kind: "lobby" }, null, null);
   }
 
@@ -494,6 +529,7 @@ export class Game {
       guests: this.caseFile?.guests ?? [],
       treasures: this.caseFile?.treasures ?? [],
       accusedIds: [...this.accusations.keys()],
+      earlyAccused: [...this.early].map(([playerId, e]) => ({ playerId, round: e.round })),
       readyIds: [...this.ready],
       difficulty: this.difficulty,
       serverTime: this.io.now(),

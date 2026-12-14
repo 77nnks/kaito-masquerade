@@ -751,3 +751,33 @@ describe("ゲームの進行", () => {
     expect(game.join("P5")).toHaveProperty("error");
   });
 });
+
+describe("早期告発", () => {
+  it("捜査結果の画面で告発すると最後まで固定され、当たれば上乗せ点が付く", () => {
+    const { game, advance, last } = setup();
+    const a = game.join("のん") as string;
+    const b = game.join("友達") as string;
+    game.handle(a, { t: "start" });
+    advance(); // intro → round 1
+    advance(); // 時間切れ → 結果1
+    expect(game._debug.phase.kind).toBe("roundResult");
+    const c = game._debug.caseFile!;
+    game.handle(a, { t: "accuse", guestId: c.culpritId, treasureId: c.treasureId });
+    // 誰を告発したかは送らない。早期告発したことだけ
+    const room = last(b, "room")!;
+    expect(room.earlyAccused).toEqual([{ playerId: a, round: 1 }]);
+    expect(JSON.stringify(room)).not.toContain(`"guestId"`);
+    // 2回目は受け付けない
+    game.handle(a, { t: "accuse", guestId: (c.culpritId + 1) % 8, treasureId: c.treasureId });
+    for (let i = 0; i < 7; i++) advance(); // 残り3ラウンドと最後の結果
+    expect(game._debug.phase.kind).toBe("accusation");
+    // 告発の時間に送っても変わらない
+    game.handle(a, { t: "accuse", guestId: (c.culpritId + 1) % 8, treasureId: c.treasureId });
+    game.handle(b, { t: "accuse", guestId: c.culpritId, treasureId: c.treasureId });
+    const f = last(a, "finale")!.result;
+    const fa = f.accusations.find((x) => x.playerId === a)!;
+    const fb = f.accusations.find((x) => x.playerId === b)!;
+    expect(fa).toMatchObject({ guestId: c.culpritId, early: 1, bonus: 9, points: 24 });
+    expect(fb.points).toBe(15);
+  });
+});

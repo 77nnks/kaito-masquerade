@@ -285,10 +285,19 @@ export interface RoundRanking {
   clueKind: ClueKind;
 }
 
+/** 早期告発した人と、何ラウンド目の後だったか(誰を告発したかは結末まで伏せる) */
+export interface EarlyAccused {
+  playerId: string;
+  round: number;
+}
+
+/** 早期告発で怪盗を当てたときの上乗せ点。早いほど大きい */
+export const EARLY_BONUS: Record<number, number> = { 1: 9, 2: 6, 3: 3 };
+
 export interface FinaleResult {
   culpritId: number;
   treasureId: number;
-  accusations: { playerId: string; name: string; guestId: number | null; treasureId: number | null; points: number }[];
+  accusations: { playerId: string; name: string; guestId: number | null; treasureId: number | null; points: number; early?: number; bonus?: number }[];
   finalScores: { playerId: string; name: string; score: number }[];
 }
 
@@ -296,7 +305,7 @@ export interface FinaleResult {
 
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
-  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
+  | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
   | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } // event: 全員に同じ幕間の出来事
@@ -313,7 +322,7 @@ export type ClientMsg =
   | { t: "settings"; difficulty: Difficulty } // 部屋主が難しさを選ぶ(待合室のみ)
   | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
-  | { t: "accuse"; guestId: number; treasureId: number }
+  | { t: "accuse"; guestId: number; treasureId: number } // 告発の時間、または捜査結果の画面(早期告発)で送る
   | { t: "rematch" };
 
 export const MASK_LABEL: Record<MaskColor, string> = { red: "赤", blue: "青", gold: "金", green: "緑" };

@@ -565,3 +565,19 @@ button.jig-piece { padding: 0; clip-path: none; border-radius: 0; background: no
 @keyframes blackout { 0% { filter: brightness(0); } 25% { filter: brightness(0); } 32% { filter: brightness(1.4); } 40% { filter: brightness(0.2); } 55%, 100% { filter: none; } }
 .clue-card .who b { color: #6a1630; }
 .clue-event .tag { color: #f6e9c8; }
+/* 早期告発 */
+.early-box { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; }
+.early-btn { background: linear-gradient(180deg, #8c1f3a, #5a1426); color: #f6e9c8; border-color: #c0485f; }
+.early-done { text-align: center; color: var(--gold); margin-top: 14px; }
+.early-overlay { position: fixed; inset: 0; z-index: 45; background: rgba(8, 5, 12, 0.94); overflow-y: auto; padding: 7vh 6vw 4vh; }
+.early-overlay .accusation { max-width: 980px; margin: 0 auto; }
+.accuse-actions { display: flex; gap: 12px; align-items: center; }
+.players small.early { margin-left: 4px; font-size: 0.7em; padding: 0 4px; background: #8c1f3a; color: #f6e9c8; }
+b.gold { color: var(--gold-hi); }
+.early-tag { color: #ff9aac; }
+/* 名前欄のさいころ */
+.name-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
+.name-row .name { flex: 1; min-width: 0; }
+.name-row .dice { flex: none; width: 42px; padding: 0; font-size: 1.3em; clip-path: none; border-radius: 6px; }
+.dice.roll { animation: dice-roll 0.45s ease-out; }
+@keyframes dice-roll { from { transform: rotate(-360deg) scale(0.7); } to { transform: none; } }

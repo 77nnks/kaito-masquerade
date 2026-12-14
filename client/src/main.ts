@@ -7,6 +7,8 @@ import {
   MINIGAME_LABEL,
   PERFUME_LABEL,
   type Clue,
+  type EarlyAccused,
+  EARLY_BONUS,
   type FinaleResult,
   type Guest,
   type Difficulty,
@@ -26,6 +28,7 @@ import { loadAssets } from "./assets";
 import { type Track, isBgmOn, playTrack, setBgm } from "./music";
 import { isMuted, setMuted, sfx, unlockAudio } from "./sfx";
 import { el, esc } from "./dom";
+import { randomDetectiveName } from "./names";
 import { type MinigameView, mountMinigame } from "./minigames";
 import { CASE_FILES, type CaseFileDef } from "../../shared/src/cases";
 import { LocalConnection } from "./local";
@@ -54,6 +57,7 @@ interface State {
   finale: FinaleResult | null;
   crossed: Set<number>; // メモ帳で消した招待客
   crossedTreasures: Set<number>; // メモ帳で消した品
+  earlyAccused: EarlyAccused[];
   error: string | null;
 }
 
@@ -78,6 +82,7 @@ const state: State = {
   finale: null,
   crossed: new Set(),
   crossedTreasures: new Set(),
+  earlyAccused: [],
   error: null,
 };
 
@@ -164,6 +169,7 @@ function onServer(msg: ServerMsg) {
       state.guests = msg.guests;
       state.treasures = msg.treasures;
       state.accusedIds = msg.accusedIds;
+      state.earlyAccused = msg.earlyAccused ?? [];
       state.difficulty = msg.difficulty ?? "normal";
       state.readyIds = msg.readyIds;
       state.clockOffset = msg.serverTime - Date.now();
@@ -216,6 +222,7 @@ function render() {
   if (audioUnlocked) playTrack(trackFor());
   if (key !== screenKey) {
     screenKey = key;
+    document.querySelectorAll(".early-overlay").forEach((x) => x.remove());
     minigame = null;
     app.innerHTML = "";
     if (!inRoom) {
@@ -444,7 +451,7 @@ function renderTopbar() {
     <ul class="players">${state.players
       .map(
         (pl) =>
-          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""} <b>${pl.score}</b></li>`,
+          `<li class="${pl.id === state.myId ? "me" : ""} ${pl.connected ? "" : "off"}">${pl.isHost && !state.solo ? "👑" : ""}${esc(pl.name)}${pl.cpu ? `<small class="cpu">CPU</small>` : ""}${state.earlyAccused.some((e) => e.playerId === pl.id) ? `<small class="early" title="早期告発ずみ">告発済</small>` : ""} <b>${pl.score}</b></li>`,
       )
       .join("")}</ul>`;
   placeSoundControls();
@@ -558,7 +565,7 @@ function traitText(g: Guest): string {
 // ---------------- 各画面 ----------------
 
 function titleScreen(): HTMLElement {
-  const savedName = localStorage.getItem("km.name") ?? "";
+  const savedName = localStorage.getItem("km.name") || randomDetectiveName();
   const root = el(`<div class="title-screen">
     <div class="title-hero">
       <div class="title-art">${titleArtSvg()}</div>
@@ -568,7 +575,7 @@ function titleScreen(): HTMLElement {
     <div class="title-side">
     ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
     <div class="panel">
-    <label>探偵の名前 <input class="name" maxlength="16" value="${esc(savedName)}" placeholder="例: のん"/></label>
+    <label>探偵の名前 <span class="name-row"><input class="name" maxlength="16" value="${esc(savedName)}" placeholder="名前を入力"/><button class="dice" type="button" title="ランダムな名前にする">🎲</button></span></label>
     <div class="title-actions">
       <button class="create primary big">舞踏会を開く(部屋を作る)</button>
       <div class="join-row"><input class="code" maxlength="4" placeholder="部屋コード"/><button class="join">招待に応じる</button></div>
@@ -582,6 +589,15 @@ function titleScreen(): HTMLElement {
   </div>`);
   const nameInput = root.querySelector<HTMLInputElement>(".name")!;
   const codeInput = root.querySelector<HTMLInputElement>(".code")!;
+  const dice = root.querySelector<HTMLButtonElement>(".dice")!;
+  dice.addEventListener("click", (e) => {
+    e.preventDefault();
+    nameInput.value = randomDetectiveName();
+    localStorage.setItem("km.name", nameInput.value);
+    dice.classList.remove("roll");
+    void dice.offsetWidth; // アニメーションをやり直す
+    dice.classList.add("roll");
+  });
   codeInput.addEventListener("input", () => (codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z]/g, "")));
 
   const enter = (code: string) => {
@@ -834,6 +850,7 @@ function roundResultScreen(): HTMLElement {
     <p class="muted small">${state.solo ? "" : "手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。"}右の探偵手帳の「この手がかりで消す」で、候補をまとめて消せます。</p>
   </div>`);
   root.append(readyBarEl());
+  root.append(earlyAccuseEl(r.round));
   return root;
 }
 
@@ -843,18 +860,55 @@ function accuseWaitingText(): string {
   return waiting.length ? `告発を待っています: ${waiting.join("、")}` : "全員の告発がそろいました";
 }
 
-function accusationScreen(): HTMLElement {
+/** 捜査結果の画面に置く「今すぐ告発する」 */
+function earlyAccuseEl(round: number): HTMLElement {
+  const total = state.phase.kind === "roundResult" ? state.phase.totalRounds : 4;
+  const mine = myEarly();
+  if (mine) return el(`<p class="early-done">捜査${mine.round}のあとに早期告発しました。結果は最後に発表されます。</p>`);
+  if (round >= total) return el(`<span></span>`);
+  const box = el(`<div class="early-box"><button class="early-btn">今すぐ告発する(早期告発)</button>
+    <span class="small muted">当たれば +${EARLY_BONUS[round] ?? 0}点。外れても最後の告発はやり直せません</span></div>`);
+  box.querySelector("button")!.addEventListener("click", () => {
+    const ov = el(`<div class="early-overlay"></div>`);
+    const close = (sent: boolean) => {
+      ov.remove();
+      // 送ったあとは、ボタンを「告発しました」に変える(部屋の更新を待たない)
+      if (sent) box.replaceWith(el(`<p class="early-done">捜査${round}のあとに早期告発しました。結果は最後に発表されます。</p>`));
+    };
+    ov.append(accusationScreen({ round, onClose: close }));
+    document.body.append(ov);
+  });
+  return box;
+}
+
+function myEarly(): EarlyAccused | undefined {
+  return state.earlyAccused.find((e) => e.playerId === state.myId);
+}
+
+/** early を渡すと早期告発の画面になる(捜査結果の画面に重ねて出す) */
+function accusationScreen(early?: { round: number; onClose: (sent: boolean) => void }): HTMLElement {
   let guestId: number | null = null;
   let treasureId: number | null = null;
+  const mine = myEarly();
+  if (!early && mine)
+    return el(`<div class="accusation">${ornateTitle("ACCUSATION", "告発の時間")}
+      <p>あなたは捜査${mine.round}のあとに早期告発しました。ほかの探偵の告発を待っています。</p>
+      <p class="accuse-waiting muted">${esc(accuseWaitingText())}</p></div>`);
   const already = state.myId ? state.accusedIds.includes(state.myId) : false;
+  const bonus = early ? (EARLY_BONUS[early.round] ?? 0) : 0;
   const root = el(`<div class="accusation">
-    ${ornateTitle("ACCUSATION", "告発の時間")}
-    <p>怪盗だと思う招待客と、盗まれた品を選んでください。全員同時に発表されます。</p>
+    ${early ? ornateTitle("EARLY ACCUSATION", "早期告発") : ornateTitle("ACCUSATION", "告発の時間")}
+    ${
+      early
+        ? `<p>今ここで告発すると、怪盗を当てたときに <b class="gold">+${bonus}点</b> が上乗せされます。そのかわり、このあと手がかりが増えても告発は変えられません。結果は最後にまとめて発表されます。</p>`
+        : `<p>怪盗だと思う招待客と、盗まれた品を選んでください。全員同時に発表されます。</p>`
+    }
     <div class="accuse-guests"></div>
     <div class="accuse-treasures"></div>
-    <button class="accuse primary" disabled>この人物を告発する</button>
+    <div class="accuse-actions"><button class="accuse primary" disabled>この人物を告発する</button>${early ? `<button class="cancel">やめておく</button>` : ""}</div>
     <p class="accuse-waiting muted"></p>
   </div>`);
+  if (early) root.querySelector(".cancel")!.addEventListener("click", () => early.onClose(false));
   const btn = root.querySelector<HTMLButtonElement>(".accuse")!;
   const refresh = () => (btn.disabled = guestId === null || treasureId === null || btn.dataset.sent === "1");
   const gWrap = root.querySelector(".accuse-guests")!;
@@ -882,6 +936,10 @@ function accusationScreen(): HTMLElement {
   btn.addEventListener("click", () => {
     if (guestId === null || treasureId === null) return;
     state.conn?.send({ t: "accuse", guestId, treasureId });
+    if (early) {
+      early.onClose(true);
+      return;
+    }
     btn.dataset.sent = "1";
     btn.textContent = "告発しました";
     refresh();
@@ -890,7 +948,7 @@ function accusationScreen(): HTMLElement {
     btn.dataset.sent = "1";
     btn.textContent = "告発しました";
   }
-  root.querySelector(".accuse-waiting")!.textContent = accuseWaitingText();
+  if (!early) root.querySelector(".accuse-waiting")!.textContent = accuseWaitingText();
   return root;
 }
 
@@ -944,7 +1002,7 @@ function finaleScreen(): HTMLElement {
       const g = state.guests.find((x) => x.id === a.guestId);
       const t = state.treasures.find((x) => x.id === a.treasureId);
       return `<tr><td>${esc(a.name)}</td><td class="${a.guestId === f.culpritId ? "hit" : "miss"}">${g ? esc(g.name) : "(告発なし)"}</td>
-        <td class="${a.treasureId === f.treasureId ? "hit" : "miss"}">${t ? esc(t.name) : "-"}</td><td>+${a.points}</td></tr>`;
+        <td class="${a.treasureId === f.treasureId ? "hit" : "miss"}">${t ? esc(t.name) : "-"}</td><td>+${a.points}${a.early ? `<br/><small class="early-tag">捜査${a.early}で早期告発${a.bonus ? ` (+${a.bonus})` : ""}</small>` : ""}</td></tr>`;
     })
     .join("");
   const root = el(`<div class="finale">
