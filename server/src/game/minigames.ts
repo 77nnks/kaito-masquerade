@@ -378,7 +378,17 @@ export function generateSafe(rng: Rng, level: Level = 2): Generated<SafePuzzle> 
       return Math.round(Math.max(real, fake, noise) * 100) / 100;
     });
   });
-  return { puzzle: { kind: "safe", dialSize: DIAL, feel }, answer: combo.join("-") };
+  return {
+    puzzle: { kind: "safe", dialSize: DIAL, feel },
+    answer: combo.join("-"),
+    // まちがえたときは、前から何桁目まで合っていたかを返す(合っていた数字は残してやり直せる)
+    feedback: (given) => {
+      const g = String(given).split("-").map(Number);
+      let hit = 0;
+      while (hit < 3 && g[hit] === combo[hit]) hit++;
+      return { hit, blow: 0 };
+    },
+  };
 }
 
 // ---------------- 足跡をたどれ ----------------

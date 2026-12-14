@@ -212,6 +212,15 @@ describe("追加のミニゲーム", () => {
     }
   });
 
+  it("金庫破り: まちがえたときは前から合っていた桁数を返す", () => {
+    const { answer, feedback } = generateSafe(seededRng(1));
+    const c = String(answer).split("-").map(Number);
+    const other = (n: number) => (n + 1) % 40;
+    expect(feedback!(`${other(c[0])}-${c[1]}-${c[2]}`).hit).toBe(0);
+    expect(feedback!(`${c[0]}-${other(c[1])}-${c[2]}`).hit).toBe(1);
+    expect(feedback!(`${c[0]}-${c[1]}-${other(c[2])}`).hit).toBe(2);
+  });
+
   it("金庫破り: 手応えが一番強い目盛りが正解の数字", () => {
     for (let s = 0; s < 200; s++) {
       const { puzzle, answer } = generateSafe(seededRng(s));

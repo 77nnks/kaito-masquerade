@@ -1,5 +1,6 @@
 // 絵で解くミニゲーム4本の画面(展示室の間違い探し・消えた品・宝石の鑑定・破れた肖像画)
 import {
+  type GemParams,
   type GemsPuzzle,
   ITEM_LABEL,
   type JigsawPuzzle,
@@ -153,11 +154,19 @@ export function gems(root: HTMLElement, p: GemsPuzzle, send: (a: number) => void
   root.append(
     el(`<div class="mg-intro">盗まれた宝石の中に、<strong>偽物がひとつ</strong>だけ混じっている。形・色・面の数・きらめき・内側のきず を見比べよ。${p.gems.some((g) => g.rot) ? "(回っているだけなら本物)" : ""}</div>`),
   );
+  // 本物の見本を大きく見せる(本物は偽物より多いので、いちばん多い見た目が本物)
+  const look = (g: GemParams) => JSON.stringify({ ...g, rot: 0 });
+  const counts = new Map<string, number>();
+  for (const g of p.gems) counts.set(look(g), (counts.get(look(g)) ?? 0) + 1);
+  const realLook = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const sample = { ...(JSON.parse(realLook) as GemParams), rot: 0 };
+  const wrap = el(`<div class="gem-wrap"><div class="gem-sample"><div class="gem-sample-label">本物の見本</div>${gemSvg(sample, 150)}<p class="small muted">これと<strong>どこか違う</strong>ものを探せ</p></div></div>`);
   const tray = el(`<div class="gem-tray" style="grid-template-columns: repeat(${Math.ceil(Math.sqrt(p.gems.length))}, auto)"></div>`);
+  wrap.append(tray);
   let last: HTMLElement | null = null;
   let done = false;
   p.gems.forEach((g, i) => {
-    const b = el(`<button class="gem-btn">${gemSvg(g, p.gems.length > 12 ? 62 : 74)}</button>`);
+    const b = el(`<button class="gem-btn">${gemSvg(g, p.gems.length > 12 ? 72 : 80)}</button>`);
     b.addEventListener("click", () => {
       if (done || b.classList.contains("ruled-out")) return;
       last = b;
@@ -165,7 +174,7 @@ export function gems(root: HTMLElement, p: GemsPuzzle, send: (a: number) => void
     });
     tray.append(b);
   });
-  root.append(tray);
+  root.append(wrap);
   const st = status(root, "偽物だと思う宝石をクリック。まちがえると5秒加算されます。");
   return {
     onResult(correct, penalty) {

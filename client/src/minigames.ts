@@ -192,7 +192,7 @@ function cipher(root: HTMLElement, p: CipherPuzzle, send: (a: string) => void): 
 function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): MinigameView {
   root.append(
     el(`<div class="mg-intro">ダイヤルを回して、<strong>手応えが一番強い</strong>目盛りで止めよ。3つ止めると開くか試します。<br/>
-      <span class="small muted">ホイール・ドラッグ・←→キーで回す / Enterかボタンで決定。弱い手応えはにせものかもしれない</span></div>`),
+      <span class="small muted">ホイール・ドラッグ・←→キーで回す / Enterかボタンで決定。回した目盛りの手応えはダイヤルの内側の輪に残ります。いちばん明るく光る所が本物(弱い山はにせもの)</span></div>`),
   );
   const box = el(`<div class="safe">
     <svg class="dial" viewBox="-110 -110 220 220" width="260" height="260">
@@ -204,6 +204,7 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
           long ? `<text y="-70" text-anchor="middle" font-size="11" fill="#ece6d6">${i}</text>` : ""
         }</g>`;
       }).join("")}</g>
+      <g class="dial-log"></g>
       <circle r="40" fill="#1b1729" stroke="#4a4170"/>
       <path d="M0 -108 L-7 -122 L7 -122 Z" fill="#d6304a"/>
     </svg>
@@ -217,7 +218,7 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     </div></div>`);
   root.append(box);
   const st = statusLine(root);
-  root.querySelector(".mg-status")!.textContent = "まちがえると5秒加算され、最初の数字からやり直しです。";
+  root.querySelector(".mg-status")!.textContent = "まちがえると5秒加算されます。合っていた数字はそのまま残ります。";
 
   const face = box.querySelector<SVGGElement>(".dial-face")!;
   const numEl = box.querySelector<HTMLElement>(".safe-num")!;
@@ -227,6 +228,20 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
   let step = 0;
   let chosen: number[] = [];
   let done = false;
+  // 聴診の記録: 今の数字で回した目盛りの手応え(ダイヤルの内側の輪に出す)
+  const logG = box.querySelector<SVGGElement>(".dial-log")!;
+  let heard: (number | null)[] = new Array(p.dialSize).fill(null);
+  const drawLog = () => {
+    logG.innerHTML = heard
+      .map((v, i) => {
+        if (v === null) return "";
+        const a = (i / p.dialSize) * 360 - (pos / p.dialSize) * 360;
+        const len = 4 + v * 16;
+        const color = v >= 0.95 ? "#ffe9a0" : v >= 0.4 ? "#e0b23c" : "#6a5f8a";
+        return `<g transform="rotate(${a})"><rect x="-3" y="${-44 - len}" width="6" height="${len}" rx="2" fill="${color}"${v >= 0.95 ? ' style="filter:drop-shadow(0 0 4px #ffe9a0)"' : ""}/></g>`;
+      })
+      .join("");
+  };
 
   const draw = () => {
     face.setAttribute("transform", `rotate(${(-pos / p.dialSize) * 360})`);
@@ -236,6 +251,8 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     const jitter = (Math.random() - 0.5) * 0.08;
     bar.style.width = `${Math.max(2, Math.min(100, (v + jitter) * 100))}%`;
     bar.classList.toggle("strong", v >= 0.95);
+    if (step < 3) heard[pos] = Math.max(0, Math.min(1, v + jitter));
+    drawLog();
     slots.forEach((s, i) => {
       s.textContent = chosen[i] !== undefined ? String(chosen[i]) : "-";
       s.classList.toggle("active", i === step);
@@ -250,13 +267,16 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
     if (done || step >= 3) return;
     chosen[step] = pos;
     step++;
+    heard = new Array(p.dialSize).fill(null);
     draw();
     if (step === 3) send(chosen.join("-"));
   };
-  const reset = () => {
+  /** keep 桁目までを残してやり直す */
+  const reset = (keep = 0) => {
     if (done) return;
-    chosen = [];
-    step = 0;
+    chosen = chosen.slice(0, keep);
+    step = keep;
+    heard = new Array(p.dialSize).fill(null);
     draw();
   };
 
@@ -289,18 +309,21 @@ function safe(root: HTMLElement, p: SafePuzzle, send: (a: string) => void): Mini
   };
   document.addEventListener("keydown", onKey);
   box.querySelector(".safe-set")!.addEventListener("click", setDigit);
-  box.querySelector(".safe-reset")!.addEventListener("click", reset);
+  box.querySelector(".safe-reset")!.addEventListener("click", () => reset());
   draw();
 
   return {
-    onResult(correct, penalty) {
+    onResult(correct, penalty, feedback) {
       if (correct) {
         done = true;
         box.classList.add("opened");
         st.solved(penalty);
       } else {
         st.wrong(penalty);
-        reset();
+        // 前から合っていた数字は残す(サーバーが合っていた桁数を返す)
+        const keep = Math.min(2, feedback?.hit ?? 0);
+        reset(keep);
+        root.querySelector(".mg-status")!.textContent += keep ? ` ${keep}つ目までは合っています。${keep + 1}つ目から探し直し。` : " 1つ目からちがいます。";
       }
     },
   };

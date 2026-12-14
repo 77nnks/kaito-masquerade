@@ -1122,3 +1122,8 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .cam-person::before { content: ""; position: absolute; left: 50%; top: 58%; width: 120px; height: 120px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(255, 236, 180, 0.55) 0%, rgba(255, 236, 180, 0.18) 45%, transparent 70%); z-index: -1; }
 .cam-links { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-links line { stroke: var(--gold-hi); stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.85; }
+/* 宝石の鑑定: 本物の見本を左に大きく */
+.gem-wrap { display: flex; gap: 20px; align-items: center; justify-content: center; }
+.gem-sample { text-align: center; background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 12px 14px; max-width: 200px; }
+.gem-sample-label { color: var(--gold-hi); font-weight: 700; margin-bottom: 4px; }
+.gem-sample p { margin: 6px 0 0; }
