@@ -5,6 +5,7 @@ import type {
   ClueKind,
   Difficulty,
   FinaleResult,
+  AskedQuestion,
   MinigameKind,
   NextPick,
   Phase,
@@ -437,7 +438,7 @@ export class Game {
     const guests = this.caseFile.guests;
     const schedule = LEVEL_SCHEDULE[this.difficulty];
     const level = schedule[Math.min(round, schedule.length) - 1];
-    const gen = generatePuzzle(game, rng, guests, level);
+    const gen = generatePuzzle(game, rng, guests, level, this.caseFile.culpritId);
     this.puzzle = gen.puzzle;
     this.answer = gen.answer;
     this.gen = gen;
@@ -598,6 +599,10 @@ export class Game {
 
     // 試合のなかほど(2ラウンド目の後)に、全員へ同じ幕間の出来事
     const event = round === EVENT_AFTER_ROUND ? makeEventClue(this.io.rng, this.caseFile, round) : undefined;
+    // 防犯カメラ・指紋照合・足跡をたどれを解いた人には、その夜の招待客についての「現場の手がかり」も付く
+    const sceneInfo = this.gen?.scene;
+    const scene: Clue | undefined = sceneInfo ? { kind: "scene", round, text: sceneInfo.text, clears: [sceneInfo.guestId] } : undefined;
+    const asked: AskedQuestion[] = [];
     ranking.forEach((r, i) => {
       const p = this.players.get(r.playerId)!;
       const c = this.caseFile!;
@@ -605,13 +610,22 @@ export class Game {
       // 解いた人は質問カードを選ぶ(1位は特徴の質問3枚、2位はアリバイ2枚、それ以降は1枚)
       let clue: Clue | undefined;
       let questions: Question[] = [];
+      // 現場の手がかりを先に手帳へ入れ、その人を聞くだけの無駄なカードが出ないようにする
+      const mine = r.solved ? scene : undefined;
+      if (mine) {
+        p.clues.push(mine);
+        mine.clears?.forEach((id) => p.knowledge.eliminatedGuests.add(id));
+      }
       if (r.clueKind === "decisive" || r.clueKind === "witness") {
         const tier = r.clueKind === "decisive" ? "decisive" : "witness";
         questions = makeQuestions(this.io.rng, c, p.knowledge, tier, CARD_COUNTS[Math.min(i, CARD_COUNTS.length - 1)]);
       }
       if (questions.length === 0) clue = makeClue(this.io.rng, c, p.knowledge, r.clueKind, round, opts);
-      else if (p.cpu) clue = answerQuestion(this.io.rng, c, p.knowledge, questions[pickQuestion(this.io.rng, c, p.knowledge, questions, p.cpu.skill)], r.clueKind, round, opts);
-      else p.pendingCards = { round, kind: r.clueKind, questions };
+      else if (p.cpu) {
+        const q = questions[pickQuestion(this.io.rng, c, p.knowledge, questions, p.cpu.skill)];
+        clue = answerQuestion(this.io.rng, c, p.knowledge, q, r.clueKind, round, opts);
+        asked.push({ playerId: p.id, text: questionText(c, q, round, opts) });
+      } else p.pendingCards = { round, kind: r.clueKind, questions };
       if (clue) p.clues.push(clue);
       if (event) {
         p.clues.push(event);
@@ -625,6 +639,7 @@ export class Game {
         ...(clue ? { clue } : {}),
         ...(p.pendingCards ? { cards: questions.map((q) => ({ text: questionText(c, q, round, opts), tier: r.clueKind === "decisive" ? ("decisive" as const) : ("witness" as const) })) } : {}),
         ...(event ? { event } : {}),
+        ...(mine ? { scene: mine } : {}),
       };
       if (p.connected) this.send(p.id, p.lastResult);
     });
@@ -640,7 +655,7 @@ export class Game {
       go();
     };
     const nextPick = round < this.rounds.length ? this.makeNextPick(round, ranking) : undefined;
-    this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt, ...(nextPick ? { nextPick } : {}) }, this.timings.roundResultMs, next);
+    this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt, asked, ...(nextPick ? { nextPick } : {}) }, this.timings.roundResultMs, next);
     // 選ぶ人がCPUなら、すぐにどちらかを選ぶ
     if (nextPick && this.players.get(nextPick.chooserId)?.cpu)
       this.pickNext(this.players.get(nextPick.chooserId)!, round, nextPick.options[Math.floor(this.io.rng() * nextPick.options.length)]);
@@ -683,7 +698,12 @@ export class Game {
     const q = pc.questions[index];
     if (!q) return;
     p.pendingCards = undefined;
-    const clue = answerQuestion(this.io.rng, this.caseFile, p.knowledge, q, pc.kind, round, { disguise: this.rules.disguise });
+    const opts = { disguise: this.rules.disguise };
+    const clue = answerQuestion(this.io.rng, this.caseFile, p.knowledge, q, pc.kind, round, opts);
+    // 質問は全員に見せる(答えは本人だけ)
+    const ph = this.phase;
+    this.phase = { ...ph, asked: [...(ph.asked ?? []), { playerId: p.id, text: questionText(this.caseFile, q, round, opts) }] };
+    this.broadcastRoom();
     // 幕間の出来事より前に並べる(手帳の順番を捜査の順にする)
     const at = p.clues.findIndex((cl) => cl.kind === "event" && cl.round > round);
     if (at >= 0) p.clues.splice(at, 0, clue);

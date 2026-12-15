@@ -1069,6 +1069,93 @@ describe("質問カードと入り直し", () => {
   });
 });
 
+describe("ミニゲームに出る招待客と現場の手がかり", () => {
+  it("防犯カメラ: 怪盗は映らず、手がかりの人は映像に映っている", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const gen = generateCamera(rng, c.guests, ((s % 3) + 1) as 1 | 2 | 3, c.culpritId);
+      expect(gen.puzzle.scene.some((r) => r.guestId === c.culpritId)).toBe(false);
+      expect(gen.scene).toBeTruthy();
+      expect(gen.puzzle.scene.some((r) => r.guestId === gen.scene!.guestId)).toBe(true);
+      expect(gen.scene!.text).toContain(c.guests[gen.scene!.guestId].name);
+    }
+  });
+
+  it("指紋照合: 候補には別々の招待客の名前が付き、正解の指紋の持ち主は怪盗ではない", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const gen = generateFingerprint(rng, ((s % 3) + 1) as 1 | 2 | 3, c.guests, c.culpritId);
+      const owners = gen.puzzle.owners!;
+      expect(owners).toHaveLength(gen.puzzle.candidates.length);
+      expect(new Set(owners).size).toBe(owners.length);
+      expect(owners[Number(gen.answer)]).toBe(gen.scene!.guestId);
+      expect(gen.scene!.guestId).not.toBe(c.culpritId);
+    }
+    // 練習(怪盗なし)では名前も手がかりも付かない
+    const prac = generateFingerprint(seededRng(1), 2);
+    expect(prac.puzzle.owners).toBeUndefined();
+    expect(prac.scene).toBeUndefined();
+  });
+
+  it("足跡をたどれ: 行き着いた部屋にいた人は怪盗ではない", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const gen = generateFootprints(rng, ((s % 3) + 1) as 1 | 2 | 3, c.guests, c.culpritId);
+      expect(gen.scene!.guestId).not.toBe(c.culpritId);
+      expect(gen.scene!.text).toContain(gen.puzzle.rooms[Number(gen.answer)]);
+    }
+  });
+
+  it("解いた人だけが現場の手がかりをもらい、質問は全員に見えるが答えは見えない", () => {
+    const { game, advance, last } = setup({ roundResultMs: 30_000 });
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    const c = game.join("C") as string;
+    game.handle(a, { t: "start" });
+    game._debug.rounds[0] = "camera";
+    advance();
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", game: "camera" });
+    const answer = game._debug.answer!;
+    game.handle(a, { t: "answer", round: 1, answer, elapsedMs: 1000 });
+    game.handle(b, { t: "answer", round: 1, answer, elapsedMs: 2000 });
+    advance(); // c は時間切れ
+    const culprit = game._debug.caseFile!.culpritId;
+    const ra = last(a, "roundResult")!;
+    expect(ra.scene).toMatchObject({ kind: "scene", round: 1 });
+    expect(ra.scene!.clears).not.toContain(culprit);
+    expect(last(b, "roundResult")!.scene).toEqual(ra.scene);
+    expect(last(c, "roundResult")!.scene).toBeUndefined();
+    expect(game._debug.clues(c).some((x) => x.kind === "scene")).toBe(false);
+    // 現場の手がかりで消えた人について聞くカードは出ない
+    const cleared = game._debug.caseFile!.guests[ra.scene!.clears![0]].name;
+    expect(last(b, "roundResult")!.cards!.some((x) => x.text.includes(cleared))).toBe(false);
+    // 質問は全員の画面に出る。答え(はい・いいえ)は出ない
+    game.handle(a, { t: "askCard", round: 1, index: 0 });
+    const ph = last(c, "room")!.phase;
+    if (ph.kind !== "roundResult") throw new Error("結果ではない");
+    expect(ph.asked).toEqual([{ playerId: a, text: ra.cards![0].text }]);
+    expect(JSON.stringify(ph)).not.toMatch(/はい|いいえ|はっきり/);
+  });
+
+  it("1人モード: CPUの質問は結果の画面が出たときから見えている", () => {
+    const { game, advance, last } = setup({ roundResultMs: 30_000 });
+    const me = game.join("のん") as string;
+    game.addCpu("ミナト", 1);
+    game.addCpu("ハリス", 1);
+    game.handle(me, { t: "start" });
+    advance();
+    while (game._debug.phase.kind === "minigame") advance(); // 人間は時間切れ、CPUが解く
+    const ph = last(me, "room")!.phase;
+    if (ph.kind !== "roundResult") throw new Error("結果ではない");
+    const solvedCpus = last(me, "roundResult")!.ranking.filter((r) => r.solved && r.playerId !== me);
+    expect(ph.asked?.length ?? 0).toBeLessThanOrEqual(solvedCpus.length);
+    for (const q of ph.asked ?? []) expect(solvedCpus.some((r) => r.playerId === q.playerId)).toBe(true);
+  });
+});
+
 describe("次の捜査を選ぶ", () => {
   it("点数がいちばん低い人が2つから選ぶと、次の捜査がそれになる。ほかの人は選べない", () => {
     const { game, advance, last } = setup({ roundResultMs: 30_000 });

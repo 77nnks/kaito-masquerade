@@ -210,7 +210,7 @@ export async function solve(p, name, shot = async () => {}) {
     }
   } else if (await p.$(".fp-card")) {
     const target = await p.$eval(".fp-target svg", s => s.innerHTML);
-    const cards = await p.$$eval(".fp-card svg", ss => ss.map(s => s.innerHTML));
+    const cards = await p.$$eval(".fp-card", cs => cs.map(c => c.querySelector("svg").innerHTML)); // 持ち主の顔の絵より前にある指紋の絵
     await p.click(`.fp-card:nth-child(${cards.indexOf(target) + 1})`);
   } else if (await p.$(".cipher-input")) {
     const word = await p.evaluate(() => {

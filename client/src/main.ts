@@ -69,7 +69,7 @@ interface State {
   difficulty: Difficulty;
   clockOffset: number; // サーバー時刻 - 手元の時刻
   puzzle: { round: number; puzzle: Puzzle } | null;
-  roundResult: { round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue; asked?: number } | null;
+  roundResult: { round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue; scene?: Clue; asked?: number } | null;
   clues: Clue[];
   finale: FinaleResult | null;
   crossed: Set<number>; // メモ帳で消した招待客
@@ -215,6 +215,7 @@ function onServer(msg: ServerMsg) {
         state.solvedRounds = new Set();
       }
       state.players = msg.players;
+      announceAsked(state.phase, msg.phase, msg.players);
       if (msg.phase.kind === "minigame") noteKind(msg.phase.game);
       if (msg.phase.kind === "minigame" && msg.phase.lastSpurt && !(state.phase.kind === "minigame" && state.phase.lastSpurt)) lastSpurtNotice(msg.phase.round);
       state.phase = msg.phase;
@@ -241,10 +242,10 @@ function onServer(msg: ServerMsg) {
       answerEffect(msg.correct);
       return;
     case "roundResult":
-      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, cards: msg.cards, event: msg.event };
+      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, cards: msg.cards, event: msg.event, scene: msg.scene };
       {
         const before = state.guests.length - state.crossed.size;
-        addClues([msg.clue, msg.event]);
+        addClues([msg.clue, msg.scene, msg.event]);
         // 質問カードを選ぶまでは、減った人数は幕間の出来事のぶんだけ
         state.drop = { round: msg.round, before, after: state.guests.length - state.crossed.size };
       }
@@ -716,7 +717,7 @@ function renderNotebook() {
 }
 
 /** 必ず正しい手がかり(うわさ・メモ以外)は、受け取った時点で手帳から消す */
-const SURE_KINDS: ClueKind[] = ["decisive", "witness", "event", "notice"];
+const SURE_KINDS: ClueKind[] = ["decisive", "witness", "event", "notice", "scene"];
 /** 手がかりを手帳に足して、確かなものは自動で消す(同じものは2回足さない) */
 function addClues(cs: (Clue | undefined)[]) {
   for (const c of cs) if (c && !state.clues.some((x) => x.round === c.round && x.kind === c.kind)) state.clues.push(c);
@@ -1260,6 +1261,11 @@ function updateStage() {
   if (lobby) lobby.replaceWith(lobbyScreen());
   const readyBar = app.querySelector<HTMLElement>(".ready-bar");
   if (readyBar) readyBar.replaceWith(readyBarEl());
+  if (askedListRef) {
+    const n = el(askedListHtml());
+    askedListRef.replaceWith(n);
+    askedListRef = n;
+  }
   const nextPick = app.querySelector<HTMLElement>(".next-pick");
   if (nextPick) nextPick.replaceWith(nextPickEl());
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
@@ -1417,16 +1423,21 @@ function roundResultScreen(): HTMLElement {
         : questionCardsEl(r),
     },
   ];
+  if (r.scene)
+    pages.push({
+      label: "現場の手がかり",
+      body: pageEl(`<div class="clue-card clue-scene"><div class="tag">現場の手がかり(解いた人だけ)</div><p>${decorateTraits(withFaces(r.scene.text, state.guests, 26))}</p></div>`),
+    });
   if (r.event)
     pages.push({
       label: "幕間の出来事",
       body: pageEl(`<div class="clue-card clue-event"><div class="tag">幕間の出来事(全員が見ています)</div><p>${decorateTraits(withFaces(r.event.text, state.guests, 26))}</p></div>`),
     });
-  pages.push({
-    label: "順位",
-    body: pageEl(`<ol class="ranking-mini">${rows}</ol>
-    ${state.solo ? "" : `<p class="muted small page-note">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}`),
-  });
+  const rankingPage = pageEl(`<ol class="ranking-mini">${rows}</ol>${askedListHtml()}
+    ${state.solo ? "" : `<p class="muted small page-note">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}`);
+  // ページ送りは表示中のページしか画面に置かないので、見ていないあいだも更新できるよう覚えておく
+  askedListRef = rankingPage.querySelector<HTMLElement>(".asked-list");
+  pages.push({ label: "順位と質問", body: rankingPage });
   const early = earlyAccuseEl(r.round);
   const tip = tipBoxEl(r.round);
   if (early.tagName !== "SPAN" || tip.tagName !== "SPAN") {
@@ -1440,6 +1451,31 @@ function roundResultScreen(): HTMLElement {
   const root = el(`<div class="round-result">${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}</div>`);
   root.append(pager(pages, { footer, className: "result-pager" }));
   return root;
+}
+
+/** みんなが選んだ質問(答えは本人だけが知っている) */
+let askedListRef: HTMLElement | null = null;
+
+function askedListHtml(): string {
+  const p = state.phase;
+  const asked = p.kind === "roundResult" ? (p.asked ?? []) : [];
+  const name = (id: string) => state.players.find((x) => x.id === id)?.name ?? "だれか";
+  return `<div class="asked-list"><h4>みんなの質問 <small class="muted">答えは聞いた本人にしか分かりません</small></h4>${
+    asked.length
+      ? `<ul>${asked.map((a) => `<li>${faceOf(a.playerId, 20)}<b>${esc(name(a.playerId))}</b>「${decorateTraits(withFaces(a.text, state.guests, 20))}」</li>`).join("")}</ul>`
+      : `<p class="muted small">まだだれも質問していません。</p>`
+  }</div>`;
+}
+
+/** ほかの探偵が質問カードを選んだら、つぶやきの吹き出しで知らせる */
+function announceAsked(prev: Phase, next: Phase, players: PlayerInfo[]) {
+  if (next.kind !== "roundResult") return;
+  const before = prev.kind === "roundResult" && prev.round === next.round ? (prev.asked?.length ?? 0) : 0;
+  for (const a of (next.asked ?? []).slice(before)) {
+    if (a.playerId === state.myId) continue;
+    const who = players.find((x) => x.id === a.playerId)?.name ?? "だれか";
+    showChatter(who, `「${a.text}」と質問した`);
+  }
 }
 
 /** 質問カードを並べる。選ぶと答えが届き、手がかりの画面に変わる */
