@@ -3,6 +3,7 @@ import {
   type CameraPuzzle,
   type CameraQuestion,
   CAMERA_SPOTS,
+  CAMERA_SPOT_LABEL,
   type CipherPuzzle,
   type FingerprintParams,
   type FingerprintPuzzle,
@@ -30,6 +31,8 @@ export interface Generated<P> {
   feedback?: (given: number | string) => { hit: number; blow: number };
   /** 不正解のペナルティ(省略時は部屋の設定) */
   wrongPenaltyMs?: number;
+  /** 解いた人がもらう「現場の手がかり」(その夜の招待客のうち、怪盗ではないと分かった1人)。正解の内容から分かることなので、解くまでは送らない */
+  scene?: { guestId: number; text: string };
 }
 
 // ---------------- 証言の食い違い ----------------
@@ -206,7 +209,7 @@ function mutate(rng: Rng, base: FingerprintParams, level: Level): FingerprintPar
   return fp;
 }
 
-export function generateFingerprint(rng: Rng, level: Level = 2): Generated<FingerprintPuzzle> {
+export function generateFingerprint(rng: Rng, level: Level = 2, guests: Guest[] = [], culpritId?: number): Generated<FingerprintPuzzle> {
   const target = randomFingerprint(rng);
   const key = (f: FingerprintParams) => JSON.stringify(f);
   const decoys: FingerprintParams[] = [];
@@ -216,9 +219,22 @@ export function generateFingerprint(rng: Rng, level: Level = 2): Generated<Finge
     if (key(d) !== key(target) && !decoys.some((x) => key(x) === key(d))) decoys.push(d);
   }
   const candidates = shuffle(rng, [structuredClone(target), ...decoys]);
+  const answer = candidates.findIndex((c) => key(c) === key(target));
+  // 試合中は、候補の指紋に招待客の名前を付ける。現場のグラスの指紋(正解)は、怪盗ではない人のもの
+  if (culpritId === undefined || guests.length < candidates.length) return { puzzle: { kind: "fingerprint", target, candidates }, answer };
+  const innocent = pick(
+    rng,
+    guests.filter((g) => g.id !== culpritId),
+  );
+  const others = shuffle(
+    rng,
+    guests.filter((g) => g.id !== innocent.id),
+  ).slice(0, candidates.length - 1);
+  const owners = candidates.map((_, i) => (i === answer ? innocent.id : others.shift()!.id));
   return {
-    puzzle: { kind: "fingerprint", target, candidates },
-    answer: candidates.findIndex((c) => key(c) === key(target)),
+    puzzle: { kind: "fingerprint", target, candidates, owners },
+    answer,
+    scene: { guestId: innocent.id, text: `指紋照合: 現場のグラスの指紋は${innocent.name}のものだった。怪盗は手袋をしていたはずなので、${innocent.name}は怪盗ではない` },
   };
 }
 
@@ -296,11 +312,15 @@ export const CAMERA_LEVEL = {
   3: { people: 5, viewMs: 8_000, questions: 3 },
 } as const;
 
-export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Generated<CameraPuzzle> {
+export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2, culpritId?: number): Generated<CameraPuzzle> {
   // 見取り図の目印はいつも同じ場所。難しいほど映る人が多く、映る時間が短く、質問が多い
   const conf = CAMERA_LEVEL[level];
   const spots = shuffle(rng, [...CAMERA_SPOTS]).slice(0, conf.people);
-  const people = shuffle(rng, guests).slice(0, conf.people);
+  // 映像は事件の時刻の大広間。そこに映っている人は怪盗ではない(怪盗は映らない)
+  const people = shuffle(
+    rng,
+    guests.filter((g) => g.id !== culpritId),
+  ).slice(0, conf.people);
   const items = shuffle(rng, CAMERA_ITEMS).slice(0, conf.people);
   // 見取り図の並び順にそろえる(左上から)
   const scene = spots
@@ -341,9 +361,15 @@ export function generateCamera(rng: Rng, guests: Guest[], level: Level = 2): Gen
     }
   }
   const answer = answers.join("-");
+  // 解いた人には、映っていた1人のアリバイを手がかりとして渡す(試合中だけ)
+  const seen = culpritId === undefined ? undefined : pick(rng, scene);
+  const seenGuest = seen && guests.find((g) => g.id === seen.guestId);
   return {
     puzzle: { kind: "camera", scene, viewMs: conf.viewMs, questions },
     answer,
+    ...(seen && seenGuest
+      ? { scene: { guestId: seenGuest.id, text: `防犯カメラの記憶: 事件の時刻、${seenGuest.name}は大広間の${CAMERA_SPOT_LABEL[seen.spot]}のそばに映っていた(怪盗ではない)` } }
+      : {}),
     // まちがえたときは、何問合っていたかだけ返す(どれが合っているかは言わない)
     feedback: (given) => {
       const g = String(given).split("-");
@@ -399,7 +425,7 @@ const MANSION_ROOMS = [
 ];
 const SHOES: ShoeKind[] = ["pointed", "heel", "boot", "slipper"];
 
-export function generateFootprints(rng: Rng, level: Level = 2): Generated<FootprintsPuzzle> {
+export function generateFootprints(rng: Rng, level: Level = 2, guests: Guest[] = [], culpritId?: number): Generated<FootprintsPuzzle> {
   // 難しいほど館が広く、怪盗の道が長く、召使いの足跡が多い
   const [cols, rows] = { 1: [3, 3], 2: [4, 3], 3: [4, 4] }[level];
   const [pathMin, pathMax] = { 1: [3, 4], 2: [5, 7], 3: [7, 9] }[level];
@@ -440,24 +466,33 @@ export function generateFootprints(rng: Rng, level: Level = 2): Generated<Footpr
       const p = walk(randInt(rng, 0, n - 1), randInt(rng, servMin, servMax));
       for (let i = 0; i + 1 < p.length; i++) trails.push({ from: p[i], to: p[i + 1], shoe });
     }
+    const rooms = shuffle(rng, MANSION_ROOMS).slice(0, n);
+    const end = path[path.length - 1];
+    // 靴跡の行き着いた部屋にいた招待客は、靴が違うので怪盗ではない(試合中だけ)
+    const innocents = guests.filter((g) => g.id !== culpritId);
+    const met = culpritId === undefined || innocents.length === 0 ? undefined : pick(rng, innocents);
     return {
       puzzle: {
         kind: "footprints",
         cols,
         rows,
-        rooms: shuffle(rng, MANSION_ROOMS).slice(0, n),
+        rooms,
         crimeRoom,
         thiefShoe,
         trails: shuffle(rng, trails),
       },
-      answer: path[path.length - 1],
+      answer: end,
+      ...(met
+        ? { scene: { guestId: met.id, text: `足跡をたどれ: 怪盗の靴跡は${rooms[end]}で途切れていた。そこにいた${met.name}は靴がちがう(怪盗ではない)` } }
+        : {}),
     };
   }
   throw new Error("足跡の問題を作れませんでした");
 }
 
 /** ミニゲームの種類と段階から問題を作る */
-export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], level: Level): Generated<Puzzle> {
+/** culpritId を渡すと(試合中)、防犯カメラ・指紋照合・足跡をたどれにその夜の招待客が出て、解いた人に「現場の手がかり」が付く */
+export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], level: Level, culpritId?: number): Generated<Puzzle> {
   switch (game) {
     case "testimony":
       return generateTestimony(
@@ -466,15 +501,15 @@ export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], le
         level,
       );
     case "fingerprint":
-      return generateFingerprint(rng, level);
+      return generateFingerprint(rng, level, guests, culpritId);
     case "cipher":
       return generateCipher(rng, level);
     case "camera":
-      return generateCamera(rng, guests, level);
+      return generateCamera(rng, guests, level, culpritId);
     case "safe":
       return generateSafe(rng, level);
     case "footprints":
-      return generateFootprints(rng, level);
+      return generateFootprints(rng, level, guests, culpritId);
     case "wiring":
       return generateWiring(rng, level);
     case "seating":

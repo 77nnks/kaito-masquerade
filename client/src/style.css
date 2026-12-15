@@ -1177,3 +1177,12 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .nb-guest .guest-svg { width: 46px; height: auto; max-height: 92px; }
 .nb-guest .nb-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 0.9em; }
 .nb-guest .traits { flex-wrap: wrap; row-gap: 2px; }
+
+/* ---- 現場の手がかり・みんなの質問 ---- */
+.clue-scene .tag { background: #2f6b4f; color: #f6e9c8; }
+.asked-list { max-width: 720px; margin: 12px auto 0; text-align: left; }
+.asked-list h4 { margin: 0 0 6px; color: var(--gold); font-size: 0.95em; }
+.asked-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.asked-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; background: rgba(20, 13, 28, 0.75); border-left: 3px solid var(--gold-lo, #8a6d2f); }
+.fp-card { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fp-owner { display: flex; align-items: center; gap: 3px; font-size: 0.72em; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

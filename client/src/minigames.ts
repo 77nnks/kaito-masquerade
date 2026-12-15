@@ -13,6 +13,7 @@ import {
 import { fingerprintSvg, guestSvg, withFaces } from "./art";
 import { camera } from "./camera";
 import { el, esc } from "./dom";
+import { guestFace } from "./guests";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
 import { perfume, shadow } from "./minigames4";
@@ -30,7 +31,7 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
     case "testimony":
       return testimony(root, puzzle, guests, send);
     case "fingerprint":
-      return fingerprint(root, puzzle, send);
+      return fingerprint(root, puzzle, guests, send);
     case "cipher":
       return cipher(root, puzzle, send);
     case "camera":
@@ -112,9 +113,14 @@ function testimony(root: HTMLElement, p: TestimonyPuzzle, guests: Guest[], send:
   };
 }
 
-function fingerprint(root: HTMLElement, p: FingerprintPuzzle, send: (a: number) => void): MinigameView {
+function fingerprint(root: HTMLElement, p: FingerprintPuzzle, guests: Guest[], send: (a: number) => void): MinigameView {
+  const owner = (i: number) => guests.find((g) => g.id === p.owners?.[i]);
   root.append(
-    el(`<div class="mg-intro">現場に残された指紋と<strong>まったく同じもの</strong>を選べ。線の途切れる位置に注目。</div>`),
+    el(
+      p.owners
+        ? `<div class="mg-intro">現場のグラスに残った指紋は、招待客のだれのもの? <strong>まったく同じもの</strong>を選べ。線の途切れる位置に注目。</div>`
+        : `<div class="mg-intro">現場に残された指紋と<strong>まったく同じもの</strong>を選べ。線の途切れる位置に注目。</div>`,
+    ),
   );
   const row = el(`<div class="fp-row"><div class="fp-target"><div class="fp-label">現場の指紋</div>${fingerprintSvg(p.target, 180)}</div></div>`);
   const grid = el(`<div class="fp-grid"></div>`);
@@ -124,7 +130,8 @@ function fingerprint(root: HTMLElement, p: FingerprintPuzzle, send: (a: number) 
   let last: HTMLElement | null = null;
   let done = false;
   p.candidates.forEach((c, i) => {
-    const b = el(`<button class="fp-card">${fingerprintSvg(c, cardSize)}</button>`);
+    const g = owner(i);
+    const b = el(`<button class="fp-card">${fingerprintSvg(c, cardSize)}${g ? `<span class="fp-owner">${guestFace(g, 20)}${esc(g.name)}</span>` : ""}</button>`);
     b.addEventListener("click", () => {
       if (done || b.classList.contains("ruled-out")) return;
       last = b;

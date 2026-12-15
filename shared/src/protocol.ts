@@ -7,7 +7,7 @@
  * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
@@ -32,7 +32,7 @@ export interface Treasure {
   name: string;
 }
 
-export type ClueKind = "decisive" | "witness" | "rumor" | "notice" | "event" | "tip";
+export type ClueKind = "decisive" | "witness" | "rumor" | "notice" | "event" | "tip" | "scene";
 
 export interface Clue {
   kind: ClueKind;
@@ -83,6 +83,8 @@ export interface FingerprintPuzzle {
   kind: "fingerprint";
   target: FingerprintParams;
   candidates: FingerprintParams[];
+  /** 候補の指紋の持ち主(招待客の id)。練習では付かない */
+  owners?: number[];
 }
 
 export interface CipherPuzzle {
@@ -337,7 +339,7 @@ export type Phase =
   | { kind: "lobby" }
   | { kind: "intro"; endsAt: number; notice: string }
   | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean }
-  | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number; nextPick?: NextPick }
+  | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number; nextPick?: NextPick; asked?: AskedQuestion[] }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };
 
@@ -349,6 +351,12 @@ export interface NextPick {
   chooserId: string;
   options: MinigameKind[];
   chosen?: MinigameKind;
+}
+
+/** 誰がどの質問カードを選んだか(答えは本人にしか届かないが、質問は全員に見せる) */
+export interface AskedQuestion {
+  playerId: string;
+  text: string;
 }
 
 /** 質問カード(答えは選んだあとに届く)。tier: decisive=1位の特徴の質問、witness=2位以下のアリバイの質問 */
@@ -408,7 +416,8 @@ export type ServerMsg =
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
   // event: 全員に同じ幕間の出来事。cards があるときは clue はまだなく、カードを選ぶと cardAnswer で届く
-  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue }
+  // scene: ミニゲームを解いた人だけがもらう「現場の手がかり」(防犯カメラ・指紋・足跡で、その夜の招待客について分かったこと)
+  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue; scene?: Clue }
   | { t: "cardAnswer"; round: number; clue: Clue } // 選んだ質問カードの答え(時間内に選ばなければサーバーが1枚選ぶ)
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
@@ -472,4 +481,5 @@ export const CLUE_LABEL: Record<ClueKind, string> = {
   notice: "予告状",
   event: "幕間の出来事",
   tip: "メモ",
+  scene: "現場の手がかり",
 };
