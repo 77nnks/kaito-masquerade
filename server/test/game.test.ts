@@ -1041,6 +1041,34 @@ describe("質問カードの進行", () => {
   });
 });
 
+describe("質問カードと入り直し", () => {
+  it("結果の画面で入り直すと、選んでいないカードが届いて選べる。選んだあとなら答えが届く", () => {
+    const { game, advance, last, inbox } = setup({ roundResultMs: 30_000 });
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const answer = game._debug.answer!;
+    game.handle(a, { t: "answer", round: 1, answer, elapsedMs: 1000 });
+    game.handle(b, { t: "answer", round: 1, answer, elapsedMs: 2000 });
+    const cards = last(a, "roundResult")!.cards!;
+    game.handle(b, { t: "askCard", round: 1, index: 0 });
+    const bAnswer = last(b, "cardAnswer")!.clue;
+    game.leave(a);
+    game.leave(b);
+    inbox.clear();
+    expect(game.join("A", a)).toBe(a);
+    game.resendState(a);
+    expect(last(a, "roundResult")?.cards).toEqual(cards);
+    game.handle(a, { t: "askCard", round: 1, index: 2 });
+    expect(last(a, "cardAnswer")?.clue.text).toContain(cards[2].text);
+    expect(game.join("B", b)).toBe(b);
+    game.resendState(b);
+    expect(last(b, "roundResult")?.cards).toBeTruthy();
+    expect(last(b, "cardAnswer")?.clue).toEqual(bAnswer);
+  });
+});
+
 describe("次の捜査を選ぶ", () => {
   it("点数がいちばん低い人が2つから選ぶと、次の捜査がそれになる。ほかの人は選べない", () => {
     const { game, advance, last } = setup({ roundResultMs: 30_000 });

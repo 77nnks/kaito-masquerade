@@ -131,6 +131,8 @@ interface Player {
   title?: string;
   /** 捜査結果の画面で、まだ選んでいない質問カード */
   pendingCards?: { round: number; kind: ClueKind; questions: Question[] };
+  /** 最後に送った捜査結果(結果の画面で入り直したときに送り直す) */
+  lastResult?: Extract<ServerMsg, { t: "roundResult" }>;
 }
 
 interface Submission {
@@ -243,6 +245,13 @@ export class Game {
     if (p.id === this.insiderId && this.phase.kind !== "lobby") this.sendRole();
     if (this.phase.kind === "minigame" && this.puzzle) {
       this.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
+    }
+    // 捜査結果の画面で入り直したら、結果(選んでいない質問カード、選んだ答え)を送り直す
+    const ph = this.phase;
+    if (ph.kind === "roundResult" && p.lastResult?.round === ph.round) {
+      this.send(p.id, p.lastResult);
+      const answered = p.clues.find((cl) => cl.round === ph.round && (cl.kind === "decisive" || cl.kind === "witness"));
+      if (!p.lastResult.clue && !p.pendingCards && answered) this.send(p.id, { t: "cardAnswer", round: p.lastResult.round, clue: answered });
     }
     if (this.phase.kind === "finale" && this.lastFinale) this.send(p.id, { t: "finale", result: this.lastFinale });
   }
@@ -398,6 +407,7 @@ export class Game {
       p.clues = [];
       p.knowledge = newKnowledge();
       p.pendingCards = undefined;
+      p.lastResult = undefined;
     }
     this.lastFinale = null;
     this.accusations.clear();
@@ -607,16 +617,16 @@ export class Game {
         p.clues.push(event);
         event.clears?.forEach((id) => p.knowledge.eliminatedGuests.add(id));
       }
-      if (p.connected)
-        this.send(p.id, {
-          t: "roundResult",
-          round,
-          // Infinity は JSON にできないので -1 にする
-          ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
-          ...(clue ? { clue } : {}),
-          ...(p.pendingCards ? { cards: questions.map((q) => ({ text: questionText(c, q, round, opts), tier: r.clueKind === "decisive" ? ("decisive" as const) : ("witness" as const) })) } : {}),
-          ...(event ? { event } : {}),
-        });
+      p.lastResult = {
+        t: "roundResult",
+        round,
+        // Infinity は JSON にできないので -1 にする
+        ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
+        ...(clue ? { clue } : {}),
+        ...(p.pendingCards ? { cards: questions.map((q) => ({ text: questionText(c, q, round, opts), tier: r.clueKind === "decisive" ? ("decisive" as const) : ("witness" as const) })) } : {}),
+        ...(event ? { event } : {}),
+      };
+      if (p.connected) this.send(p.id, p.lastResult);
     });
 
     this.puzzle = null;
