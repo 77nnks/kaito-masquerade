@@ -1,5 +1,5 @@
 // 2人で部屋を作り、4ラウンド遊んで告発・結末まで進める。
-import { openBrowser, newPlayer, shooter, check, URL, readyIntro, online } from "./lib.mjs";
+import { openBrowser, newPlayer, shooter, check, URL, readyIntro, online, handleResult } from "./lib.mjs";
 import { solve } from "./solvers.mjs";
 
 export async function run() {
@@ -33,6 +33,10 @@ export async function run() {
       // 2人とも正解するとすぐ結果に進む(時間切れの90秒より十分早い)
       await A.waitForSelector(".round-result", { timeout: 20000 });
       check(true, `ラウンド${r}をBも解いて結果に進んだ`);
+      await B.waitForSelector(".round-result");
+      const [ra, rb] = await Promise.all([handleResult(A, () => shot(A, `03-result${r}-cards`)), handleResult(B)]);
+      if (r === 1) check(ra.card && rb.card, "ラウンド1で2人とも質問カードを選べた");
+      if (r < 4) check(ra.pick || rb.pick, `ラウンド${r}で点数の低い方が次の捜査を選べた`);
       await shot(A, `03-result${r}`);
       await A.click(".ready-btn"); await B.click(".ready-btn");
     }

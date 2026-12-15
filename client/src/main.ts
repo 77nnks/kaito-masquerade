@@ -28,6 +28,7 @@ import {
   type PlayerInfo,
   type Puzzle,
   type RoundRanking,
+  type QuestionCard,
   type ServerMsg,
   type Treasure,
 } from "../../shared/src/protocol";
@@ -68,7 +69,7 @@ interface State {
   difficulty: Difficulty;
   clockOffset: number; // サーバー時刻 - 手元の時刻
   puzzle: { round: number; puzzle: Puzzle } | null;
-  roundResult: { round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } | null;
+  roundResult: { round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue; asked?: number } | null;
   clues: Clue[];
   finale: FinaleResult | null;
   crossed: Set<number>; // メモ帳で消した招待客
@@ -240,14 +241,22 @@ function onServer(msg: ServerMsg) {
       answerEffect(msg.correct);
       return;
     case "roundResult":
-      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, event: msg.event };
-      for (const c of msg.event ? [msg.clue, msg.event] : [msg.clue])
-        if (!state.clues.some((x) => x.round === c.round && x.kind === c.kind)) state.clues.push(c);
+      state.roundResult = { round: msg.round, ranking: msg.ranking, clue: msg.clue, cards: msg.cards, event: msg.event };
       {
         const before = state.guests.length - state.crossed.size;
-        autoApplyClues();
+        addClues([msg.clue, msg.event]);
+        // 質問カードを選ぶまでは、減った人数は幕間の出来事のぶんだけ
         state.drop = { round: msg.round, before, after: state.guests.length - state.crossed.size };
       }
+      break;
+    case "cardAnswer":
+      if (state.roundResult?.round === msg.round) {
+        state.roundResult.clue = msg.clue;
+        const before = state.drop?.round === msg.round ? state.drop.before : state.guests.length - state.crossed.size;
+        addClues([msg.clue]);
+        state.drop = { round: msg.round, before, after: state.guests.length - state.crossed.size };
+        sfx("clue");
+      } else addClues([msg.clue]);
       break;
     case "clues":
       state.clues = msg.clues;
@@ -289,7 +298,7 @@ function render() {
     : state.phase.kind === "minigame"
       ? `minigame-${state.phase.round}-${state.puzzle?.round ?? 0}`
       : state.phase.kind === "roundResult"
-        ? `result-${state.phase.round}-${state.roundResult?.round ?? 0}`
+        ? `result-${state.phase.round}-${state.roundResult?.round ?? 0}-${state.roundResult?.clue ? 1 : 0}`
         : state.phase.kind === "finale"
           ? `finale-${state.finale ? 1 : 0}`
           : state.phase.kind;
@@ -708,6 +717,14 @@ function renderNotebook() {
 
 /** 必ず正しい手がかり(うわさ・メモ以外)は、受け取った時点で手帳から消す */
 const SURE_KINDS: ClueKind[] = ["decisive", "witness", "event", "notice"];
+/** 手がかりを手帳に足して、確かなものは自動で消す(同じものは2回足さない) */
+function addClues(cs: (Clue | undefined)[]) {
+  for (const c of cs) if (c && !state.clues.some((x) => x.round === c.round && x.kind === c.kind)) state.clues.push(c);
+  // 手帳の並びを捜査の順にする(質問カードの答えは幕間の出来事より後に届く)
+  state.clues.sort((a, b) => a.round - b.round);
+  autoApplyClues();
+}
+
 function autoApplyClues() {
   for (const c of state.clues) {
     if (!SURE_KINDS.includes(c.kind)) continue;
@@ -953,7 +970,7 @@ const GUIDE_CARDS: { key: string; title: string; lines: string[] }[] = [
     title: "ミニゲームで手がかりを集める",
     lines: [
       "捜査は4回。全員が同じミニゲームを同時に解き、速いほど良い手がかりがもらえます。",
-      "1位の「決定的証拠」と2位の「目撃証言」は必ず正しい手がかり。3人以上のときの最下位は、嘘が混じる「うわさ話」です。",
+      "解いた人は「質問カード」を選べます。1位は怪盗の特徴を聞く3枚から、2位以下はアリバイを調べるカードから。3人以上のときの最下位は、嘘が混じる「うわさ話」です。",
     ],
   },
   {
@@ -1223,7 +1240,8 @@ function tutorialGuide(stage: HTMLElement) {
   let lines: string[] = [];
   if (p.kind === "roundResult" && p.round === 1)
     lines = [
-      "1位は「決定的証拠」、2位は「目撃証言」。どちらも必ず正しい手がかりです。",
+      "解いた人は「質問カード」を1枚選びます。1位は怪盗の特徴を聞くカードを3枚から、2位はアリバイを調べるカードを2枚から選べます。",
+      "いちばん多くの候補を消せそうな質問を選ぶのがコツ。点数がいちばん低い人は、次の捜査のミニゲームも選べます。",
       "怪盗ではないと分かった人は、右の手帳で自動的に暗くなりました。明るいままの人が残りの候補です。",
     ];
   else if (p.kind === "roundResult" && p.round === 2)
@@ -1242,6 +1260,8 @@ function updateStage() {
   if (lobby) lobby.replaceWith(lobbyScreen());
   const readyBar = app.querySelector<HTMLElement>(".ready-bar");
   if (readyBar) readyBar.replaceWith(readyBarEl());
+  const nextPick = app.querySelector<HTMLElement>(".next-pick");
+  if (nextPick) nextPick.replaceWith(nextPickEl());
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
   if (waiting) waiting.textContent = accuseWaitingText();
   const rematch = app.querySelector<HTMLElement>(".finale-actions");
@@ -1354,7 +1374,8 @@ function introScreen(): HTMLElement {
   const p3 = pageEl(`${insiderCard()}${insiderWarn}
     <ol class="flow-steps">
       <li><b>捜査は4回</b><span>毎回ちがうミニゲームを、ほかの探偵と同時に解きます。</span></li>
-      <li><b>速いほど良い手がかり</b><span>1位は決定的証拠、2位は目撃証言。どちらも必ず正しい手がかりです。</span></li>
+      <li><b>速いほど良い質問カード</b><span>解いた人は質問カードを1枚選んで手がかりを得ます。1位は怪盗の特徴を聞く3枚から、2位以下はアリバイを調べるカードから。</span></li>
+      <li><b>負けていたら巻き返し</b><span>点数がいちばん低い人は、次の捜査のミニゲームを2つから選べます。</span></li>
       <li><b>手帳で絞り込む</b><span>怪盗ではないと分かった人は、右の探偵手帳で暗くなります。</span></li>
       <li><b>最後に告発</b><span>残った人の中から、怪盗と盗まれた品をひとつずつ選びます。</span></li>
     </ol>`);
@@ -1371,7 +1392,7 @@ function introScreen(): HTMLElement {
 function roundResultScreen(): HTMLElement {
   const r = state.roundResult;
   if (!r) return el(`<p class="muted">結果を集計しています…</p>`);
-  sfx("clue");
+  if (r.clue || !r.cards) sfx("clue");
   // 順位は1行ずつの小さな札にして、主役は「自分の手がかり」と「減った容疑者」にする
   const rows = r.ranking
     .map(
@@ -1384,14 +1405,16 @@ function roundResultScreen(): HTMLElement {
   const dropHtml = drop
     ? drop.after < drop.before
       ? `<div class="drop">容疑者 <b class="from">${drop.before}</b><span class="arrow">→</span><b class="to">${drop.after}</b>人 <small class="muted">確かな手がかりは手帳から自動で消えました</small></div>`
-      : `<div class="drop">容疑者 <b class="to">${drop.after}</b>人のまま <small class="muted">${r.clue.kind === "rumor" ? "うわさ話は信じるなら手帳の「うわさを信じて消す」で消せます" : ""}</small></div>`
+      : `<div class="drop">容疑者 <b class="to">${drop.after}</b>人のまま <small class="muted">${r.clue?.kind === "rumor" ? "うわさ話は信じるなら手帳の「うわさを信じて消す」で消せます" : /はっきりしなかった/.test(r.clue?.text ?? "") ? "アリバイがはっきりしない人は怪しいですが、怪盗とは限りません" : ""}</small></div>`
     : "";
   // 手がかり / 幕間の出来事 / 順位 / 作戦 をページに分ける。「準備OK」はどのページでも下に出す
   const pages = [
     {
-      label: "あなたの手がかり",
-      body: pageEl(`<div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${decorateTraits(withFaces(r.clue.text, state.guests, 26))}</p>
-    ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります。自動では消えません</p>` : ""}</div>${dropHtml}`),
+      label: r.clue ? "あなたの手がかり" : "質問カードを選ぶ",
+      body: r.clue
+        ? pageEl(`<div class="clue-card clue-${r.clue.kind}"><div class="tag">あなたへの${CLUE_LABEL[r.clue.kind]}</div><p>${decorateTraits(withFaces(r.clue.text, state.guests, 26))}</p>
+    ${r.clue.kind === "rumor" ? `<p class="small muted">うわさ話は3割ほど嘘が混じります。自動では消えません</p>` : ""}</div>${dropHtml}`)
+        : questionCardsEl(r),
     },
   ];
   if (r.event)
@@ -1413,9 +1436,63 @@ function roundResultScreen(): HTMLElement {
     pages.push({ label: `作戦(${labels})`, body });
   }
   const footer = el(`<div class="result-footer"></div>`);
-  footer.append(readyBarEl());
+  footer.append(nextPickEl(), readyBarEl());
   const root = el(`<div class="round-result">${ornateTitle(`REPORT ${r.round}`, `捜査${r.round}の結果`)}</div>`);
   root.append(pager(pages, { footer, className: "result-pager" }));
+  return root;
+}
+
+/** 質問カードを並べる。選ぶと答えが届き、手がかりの画面に変わる */
+function questionCardsEl(r: NonNullable<State["roundResult"]>): HTMLElement {
+  const cards = r.cards ?? [];
+  const lead =
+    cards[0]?.tier === "decisive"
+      ? "1位のあなたは、怪盗について質問できます。答えは必ず本当です。いちばん多くの候補を消せそうな質問を選びましょう。"
+      : cards.length > 1
+        ? "アリバイを調べる招待客を選んでください。怪盗のアリバイは必ず「はっきりしない」。怪盗でない人も、まれにはっきりしません。"
+        : "このアリバイを調べます。怪盗のアリバイは必ず「はっきりしない」。怪盗でない人も、まれにはっきりしません。";
+  const art = imageUrl(cards[0]?.tier === "decisive" ? "qcard-decisive" : "qcard-witness");
+  const body = pageEl(`<p class="card-lead">${esc(lead)}</p>
+    <div class="q-cards q-${cards[0]?.tier ?? "witness"}">${cards
+      .map(
+        (c, i) => `<button class="q-card" data-i="${i}" ${art ? `style="--q-art:url('${art}')"` : ""} ${r.asked !== undefined ? "disabled" : ""}><span class="q-mark">?</span><span class="q-text">${decorateTraits(withFaces(c.text, state.guests, 30))}</span><span class="q-pick">このカードで聞く</span></button>`,
+      )
+      .join("")}</div>
+    <p class="small muted">時間内に選ばないと、どれか1枚が選ばれます。</p>`);
+  body.querySelectorAll<HTMLButtonElement>(".q-card").forEach((b) =>
+    b.addEventListener("click", () => {
+      const i = Number(b.dataset.i);
+      r.asked = i;
+      body.querySelectorAll<HTMLButtonElement>(".q-card").forEach((x) => {
+        x.disabled = true;
+        x.classList.toggle("chosen", x === b);
+      });
+      sfx("tick");
+      state.conn?.send({ t: "askCard", round: r.round, index: i });
+    }),
+  );
+  return body;
+}
+
+/** 捜査結果の下に出す「次の捜査を選ぶ」(点数がいちばん低い人だけが選べる) */
+function nextPickEl(): HTMLElement {
+  const p = state.phase;
+  const np = p.kind === "roundResult" ? p.nextPick : undefined;
+  if (!np || p.kind !== "roundResult") return el(`<span class="next-pick"></span>`);
+  const who = state.players.find((x) => x.id === np.chooserId);
+  const name = who ? esc(who.name) : "だれか";
+  if (np.chosen) return el(`<div class="next-pick done">次の捜査は <b>${esc(MINIGAME_LABEL[np.chosen])}</b>${np.chooserId === state.myId ? "(あなたが選びました)" : `(${name}が選びました)`}</div>`);
+  if (np.chooserId !== state.myId)
+    return el(`<div class="next-pick">${name}が次の捜査を選んでいます: ${np.options.map((g) => esc(MINIGAME_LABEL[g])).join(" か ")}</div>`);
+  const root = el(`<div class="next-pick mine"><span>点数がいちばん低いあなたが、次の捜査を選べます:</span>${np.options
+    .map((g, i) => `<button class="pick-game ${i === 0 ? "" : "alt"}" data-g="${g}">${esc(MINIGAME_LABEL[g])}</button>`)
+    .join("")}<small class="muted">選ばなければ左のもの</small></div>`);
+  root.querySelectorAll<HTMLButtonElement>(".pick-game").forEach((b) =>
+    b.addEventListener("click", () => {
+      root.querySelectorAll<HTMLButtonElement>(".pick-game").forEach((x) => (x.disabled = true));
+      state.conn?.send({ t: "pickNext", round: p.round, game: b.dataset.g as MinigameKind });
+    }),
+  );
   return root;
 }
 

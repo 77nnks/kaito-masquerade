@@ -7,7 +7,7 @@
  * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
@@ -337,9 +337,25 @@ export type Phase =
   | { kind: "lobby" }
   | { kind: "intro"; endsAt: number; notice: string }
   | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean }
-  | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number }
+  | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number; nextPick?: NextPick }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };
+
+/**
+ * 次の捜査を選ぶ人(点数がいちばん低い探偵)と、2つの選択肢。chosen が決まるまでは options[0] が予定。
+ * 最後の捜査のあとには付かない
+ */
+export interface NextPick {
+  chooserId: string;
+  options: MinigameKind[];
+  chosen?: MinigameKind;
+}
+
+/** 質問カード(答えは選んだあとに届く)。tier: decisive=1位の特徴の質問、witness=2位以下のアリバイの質問 */
+export interface QuestionCard {
+  text: string;
+  tier: "decisive" | "witness";
+}
 
 export interface RoundRanking {
   playerId: string;
@@ -391,7 +407,9 @@ export type ServerMsg =
   | { t: "room"; players: PlayerInfo[]; phase: Phase; guests: Guest[]; treasures: Treasure[]; accusedIds: string[]; earlyAccused: EarlyAccused[]; insiderMode: boolean; solvedIds: string[]; gaveUpIds: string[]; readyIds: string[]; difficulty: Difficulty; serverTime: number }
   | { t: "puzzle"; round: number; puzzle: Puzzle }
   | { t: "answerResult"; correct: boolean; penaltyMs: number; feedback?: { hit: number; blow: number } }
-  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue: Clue; event?: Clue } // event: 全員に同じ幕間の出来事
+  // event: 全員に同じ幕間の出来事。cards があるときは clue はまだなく、カードを選ぶと cardAnswer で届く
+  | { t: "roundResult"; round: number; ranking: RoundRanking[]; clue?: Clue; cards?: QuestionCard[]; event?: Clue }
+  | { t: "cardAnswer"; round: number; clue: Clue } // 選んだ質問カードの答え(時間内に選ばなければサーバーが1枚選ぶ)
   | { t: "clues"; clues: Clue[] } // 再接続時に自分の手がかりを返す
   | { t: "finale"; result: FinaleResult }
   | { t: "chatter"; name: string; text: string } // CPUライバルのつぶやき
@@ -410,6 +428,8 @@ export type ClientMsg =
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
   | { t: "giveUp"; round: number } // ミニゲームを諦める(時間切れと同じ扱い: 得点なし・うわさ話。全員が解くか諦めると早く終わる)
   | { t: "reading"; round: number } // 初めてのミニゲームで遊び方カードを開いた(サーバーがそのラウンドの時間を延ばす)
+  | { t: "askCard"; round: number; index: number } // 捜査結果の画面で、質問カードを1枚選ぶ
+  | { t: "pickNext"; round: number; game: MinigameKind } // 点数がいちばん低い探偵が、次の捜査を2つから選ぶ
   | { t: "tip"; to: string; guestId: number } // 捜査結果の画面で、ほかの探偵に「○○は怪盗ではない」とメモを渡す(嘘でもよい)
   | { t: "accuse"; guestId: number; treasureId: number; insiderVote?: string } // insiderVote: 内通者だと思う人(内通者モードのみ)。 告発の時間、または捜査結果の画面(早期告発)で送る
   | { t: "rematch" };

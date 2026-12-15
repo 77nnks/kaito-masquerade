@@ -51,8 +51,13 @@ function player(name, code) {
         assert.equal(m.ranking.length, 2);
         assert.ok(m.ranking.every((r) => r.solved), `捜査${m.round}(${p.puzzle?.kind})で時間切れ`);
         p.results.push(m.round);
-        console.log(`[${name}] 捜査${m.round}(${p.puzzle?.kind}, 試行${p.tried + 1}回): ${m.clue.kind} 「${m.clue.text}」`);
+        if (m.cards) {
+          // 質問カードを選ぶ(答えは cardAnswer で届く)
+          assert.ok(m.cards.length >= 1 && !m.clue, "質問カードのときは答えを先に送らない");
+          ws.send(JSON.stringify({ t: "askCard", round: m.round, index: m.cards.length - 1 }));
+        } else console.log(`[${name}] 捜査${m.round}(${p.puzzle?.kind}, 試行${p.tried + 1}回): ${m.clue.kind} 「${m.clue.text}」`);
       }
+      if (m.t === "cardAnswer") console.log(`[${name}] 捜査${m.round}(${p.puzzle?.kind}): ${m.clue.kind} 「${m.clue.text}」`);
       if (m.t === "finale") p.finish(m.result);
     };
   });

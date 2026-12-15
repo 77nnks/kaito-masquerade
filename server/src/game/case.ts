@@ -209,3 +209,152 @@ export function changeMasks(rng: Rng, c: CaseFile, swapRate = 0.75) {
 export function startMaskHistory(c: CaseFile) {
   for (const g of c.guests) g.maskHistory = [g.mask];
 }
+
+// ---- 質問カード ----
+// 捜査を解いた人は、手がかりの代わりに「質問カード」を選ぶ。
+// 1位(decisive)は「怪盗の仮面は金?」のような特徴の質問を3枚から選ぶ。答えは必ず本当。
+//   ひと目で半分に割れる質問は出さず、当てはまる候補が少ない質問だけにする(強くなりすぎないように)。
+// 2位以下(witness)は「○○のアリバイを調べる」を2枚/1枚から選ぶ。怪盗ならアリバイは「はっきりしない」。
+//   怪盗でない人もときどき「はっきりしない」になるので、怪しいとは言えても決め手にはならない。
+
+export type Question = { type: "trait"; trait: Trait } | { type: "alibi"; guestId: number };
+
+/** 1位・2位・それ以外で選べる枚数 */
+export const CARD_COUNTS = [3, 2, 1];
+/** 怪盗でない人のアリバイが「はっきりしない」になる確率(2位以下の質問) */
+export const UNCLEAR_RATE = 0.1;
+
+function positiveTraitText(t: Trait, disguiseRound?: number): string {
+  switch (t.key) {
+    case "mask":
+      return disguiseRound ? `捜査${disguiseRound}のとき、怪盗の仮面は${MASK_LABEL[t.value]}だった` : `怪盗の仮面は${MASK_LABEL[t.value]}`;
+    case "height":
+      return t.value === "tall" ? "怪盗は背が高い" : "怪盗は背が低い";
+    case "gloves":
+      return `怪盗は${GLOVES_LABEL[t.value]}をしていた`;
+    case "perfume":
+      return t.value === "none" ? "怪盗は香水をつけていない" : `怪盗は${PERFUME_LABEL[t.value]}をつけている`;
+  }
+}
+
+function traitQuestionText(t: Trait, disguiseRound?: number): string {
+  switch (t.key) {
+    case "mask":
+      return disguiseRound ? `捜査${disguiseRound}のとき、怪盗の仮面は${MASK_LABEL[t.value]}だった?` : `怪盗の仮面は${MASK_LABEL[t.value]}?`;
+    case "height":
+      return t.value === "tall" ? "怪盗は背が高い?" : "怪盗は背が低い?";
+    case "gloves":
+      return `怪盗は${GLOVES_LABEL[t.value]}をしていた?`;
+    case "perfume":
+      return t.value === "none" ? "怪盗は香水をつけていない?" : `怪盗は${PERFUME_LABEL[t.value]}をつけている?`;
+  }
+}
+
+export function questionText(c: CaseFile, q: Question, round: number, opts: { disguise?: boolean } = {}): string {
+  if (q.type === "alibi") return `${c.guests[q.guestId].name}のアリバイを調べる`;
+  return traitQuestionText(q.trait, opts.disguise ? round : undefined);
+}
+
+/** まだ消していない候補(怪盗を含む) */
+function candidates(c: CaseFile, k: Knowledge): Guest[] {
+  return c.guests.filter((g) => !k.eliminatedGuests.has(g.id));
+}
+
+/** 特徴の質問に「はい」となる候補の数の上限(候補8人なら2人まで) */
+export function traitQuestionMax(left: number): number {
+  return Math.max(1, Math.ceil(left / 3));
+}
+
+/** その質問で消せる人数の見込み */
+export function questionValue(c: CaseFile, k: Knowledge, q: Question): number {
+  const left = candidates(c, k);
+  if (left.length === 0) return 0;
+  if (q.type === "alibi") return ((left.length - 1) / left.length) * (1 - UNCLEAR_RATE);
+  const yes = left.filter((g) => hasTrait(g, q.trait)).length;
+  return (2 * yes * (left.length - yes)) / left.length;
+}
+
+/** 選べる質問カードを作る。候補が1人しか残っていなければ空(従来の手がかりにする) */
+export function makeQuestions(rng: Rng, c: CaseFile, k: Knowledge, tier: "decisive" | "witness", count: number): Question[] {
+  const left = candidates(c, k);
+  if (left.length <= 1 || count <= 0) return [];
+  const out: Question[] = [];
+  if (tier === "decisive") {
+    const max = traitQuestionMax(left.length);
+    const useful = allTraits().filter((t) => {
+      const yes = left.filter((g) => hasTrait(g, t)).length;
+      return yes > 0 && yes <= max;
+    });
+    // 同じ種類(仮面・背・手袋・香水)の質問はなるべく重ねない
+    const byKey = new Map<string, Trait[]>();
+    for (const t of shuffle(rng, useful)) byKey.set(t.key, [...(byKey.get(t.key) ?? []), t]);
+    const keys = shuffle(rng, [...byKey.keys()]);
+    while (out.length < count && keys.some((key) => (byKey.get(key)?.length ?? 0) > 0)) {
+      for (const key of keys) {
+        const t = byKey.get(key)?.shift();
+        if (t && out.length < count) out.push({ type: "trait", trait: t });
+      }
+    }
+  }
+  // 足りないぶん(2位以下は全部)は、候補の1人のアリバイを調べる質問
+  for (const g of shuffle(rng, left)) {
+    if (out.length >= count) break;
+    out.push({ type: "alibi", guestId: g.id });
+  }
+  return out;
+}
+
+/**
+ * 質問に答えて手がかりにする。特徴の質問は必ず本当。
+ * アリバイは、怪盗なら必ず「はっきりしない」、ほかの人は opts.unclearRate の確率で「はっきりしない」(消えない)。
+ * decisive は盗品の手がかりも1つ付く。
+ */
+export function answerQuestion(
+  rng: Rng,
+  c: CaseFile,
+  k: Knowledge,
+  q: Question,
+  kind: ClueKind,
+  round: number,
+  opts: { disguise?: boolean; unclearRate?: number } = {},
+): Clue {
+  const culprit = c.guests[c.culpritId];
+  const asked = `質問「${questionText(c, q, round, opts)}」── `;
+  const lines: string[] = [];
+  let clears: number[] = [];
+  if (q.type === "alibi") {
+    const g = c.guests[q.guestId];
+    const unclear = g.id === c.culpritId || rng() < (opts.unclearRate ?? UNCLEAR_RATE);
+    if (unclear) lines.push(`${asked}${g.name}のアリバイは、はっきりしなかった…(怪しいが、決め手にはならない)`);
+    else {
+      clears = [g.id];
+      lines.push(`${asked}${g.name}には確かなアリバイがあった(怪盗ではない)`);
+    }
+  } else {
+    const yes = hasTrait(culprit, q.trait);
+    // 消える招待客: 答えと合わない人(文章から読み取れる範囲なので、消し済みの人も含む)
+    clears = c.guests.filter((g) => hasTrait(g, q.trait) !== yes).map((g) => g.id);
+    const dr = opts.disguise ? round : undefined;
+    lines.push(`${asked}${yes ? "はい" : "いいえ"}。${yes ? positiveTraitText(q.trait, dr) : negativeTraitText(q.trait, dr)}`);
+  }
+  clears.forEach((id) => k.eliminatedGuests.add(id));
+  let clearsTreasure: number[] | undefined;
+  if (kind === "decisive") {
+    const tc = treasureClue(rng, c, k, round, kind);
+    if (tc) {
+      lines.push(tc.text);
+      clearsTreasure = tc.clearsTreasure;
+    }
+  }
+  return { kind, round, text: lines.join("。"), clears, ...(clearsTreasure ? { clearsTreasure } : {}) };
+}
+
+/** CPU用: いちばん多く消せそうな質問を選ぶ(うまさ skill が低いとときどき適当に選ぶ) */
+export function pickQuestion(rng: Rng, c: CaseFile, k: Knowledge, qs: Question[], skill: number): number {
+  if (qs.length <= 1 || rng() > skill) return Math.floor(rng() * qs.length);
+  let best = 0;
+  qs.forEach((q, i) => {
+    if (questionValue(c, k, q) > questionValue(c, k, qs[best])) best = i;
+  });
+  return best;
+}

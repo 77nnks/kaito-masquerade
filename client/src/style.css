@@ -1140,3 +1140,28 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .giveup-cover p { background: var(--panel); border: 1px solid var(--gold-lo); border-radius: 10px; padding: 16px 26px; font-size: 1.15em; max-width: 80%; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
 .cam-map.cam-map-art { aspect-ratio: 3 / 2; }
 .cam-map-art .cam-mark-label { font-size: 1em; padding: 2px 12px; }
+
+/* ---- 質問カード ---- */
+.card-lead { max-width: 760px; margin: 4px auto 14px; text-align: center; line-height: 1.6; }
+.q-cards { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.q-card {
+  position: relative; width: 210px; aspect-ratio: 2 / 3; padding: 26px 18px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  color: #2a1a10; border: 2px solid var(--gold); border-radius: 12px; cursor: pointer;
+  background: var(--q-art, linear-gradient(180deg, #f4e7c6, #e2cd98)) center / cover no-repeat, #efe0b8;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); transition: transform 0.18s, box-shadow 0.18s, opacity 0.2s;
+}
+.q-card:hover:not(:disabled) { transform: translateY(-6px) rotate(-1deg); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(217, 180, 90, 0.5); }
+.q-card:disabled { cursor: default; opacity: 0.45; }
+.q-card.chosen { opacity: 1; transform: translateY(-6px) scale(1.04); box-shadow: 0 0 0 4px var(--gold), 0 14px 30px rgba(0, 0, 0, 0.55); }
+.q-mark { font-size: 44px; font-weight: 700; color: #8c1f3a; line-height: 1; text-shadow: 0 1px 0 #fff6; }
+.q-text { font-size: 19px; font-weight: 700; line-height: 1.5; text-align: center; background: rgba(250, 242, 222, 0.88); padding: 8px 10px; border-radius: 8px; }
+.q-pick { font-size: 13px; color: #5a3a1a; background: rgba(250, 242, 222, 0.8); padding: 2px 8px; border-radius: 6px; }
+.q-witness .q-mark { color: #2d4f7a; }
+
+/* ---- 次の捜査を選ぶ ---- */
+.next-pick:empty { display: none; }
+.next-pick { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 0 auto 8px; padding: 6px 12px; font-size: 15px; }
+.next-pick.mine { background: rgba(140, 31, 58, 0.35); border: 1px solid var(--gold); border-radius: 10px; }
+.next-pick.done b { color: var(--gold); }
+.pick-game { border: 1px solid var(--gold); background: rgba(42, 26, 34, 0.9); color: #f6e7c2; padding: 6px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+.pick-game:hover:not(:disabled) { background: var(--gold); color: #24160c; }
