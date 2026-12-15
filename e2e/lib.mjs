@@ -90,7 +90,7 @@ export async function online(p) {
 export async function handleResult(p, shot) {
   const card = await p.waitForSelector(".q-card", { timeout: 2500 }).catch(() => null);
   if (card) {
-    if (shot) await shot("cards");
+    if (shot) { await p.waitForTimeout(700); await shot("cards"); }
     await p.click(".q-card:last-child");
     await p.waitForSelector(".round-result .clue-card", { timeout: 5000 });
   }

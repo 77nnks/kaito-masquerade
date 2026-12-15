@@ -1455,7 +1455,7 @@ function questionCardsEl(r: NonNullable<State["roundResult"]>): HTMLElement {
   const body = pageEl(`<p class="card-lead">${esc(lead)}</p>
     <div class="q-cards q-${cards[0]?.tier ?? "witness"}">${cards
       .map(
-        (c, i) => `<button class="q-card" data-i="${i}" ${art ? `style="--q-art:url('${art}')"` : ""} ${r.asked !== undefined ? "disabled" : ""}><span class="q-mark">?</span><span class="q-text">${decorateTraits(withFaces(c.text, state.guests, 30))}</span><span class="q-pick">このカードで聞く</span></button>`,
+        (c, i) => `<button class="q-card ${art ? "has-art" : ""}" data-i="${i}" ${art ? `style="--q-art:url('${art}')"` : ""} ${r.asked !== undefined ? "disabled" : ""}><span class="q-mark">?</span><span class="q-text">${decorateTraits(withFaces(c.text, state.guests, 30))}</span><span class="q-pick">これを聞く</span></button>`,
       )
       .join("")}</div>
     <p class="small muted">時間内に選ばないと、どれか1枚が選ばれます。</p>`);

@@ -34,7 +34,7 @@ export async function run() {
       await A.waitForSelector(".round-result", { timeout: 20000 });
       check(true, `ラウンド${r}をBも解いて結果に進んだ`);
       await B.waitForSelector(".round-result");
-      const [ra, rb] = await Promise.all([handleResult(A, () => shot(A, `03-result${r}-cards`)), handleResult(B)]);
+      const [ra, rb] = await Promise.all([handleResult(A, () => shot(A, `03-result${r}-cards`)), handleResult(B, () => shot(B, `03-result${r}-cards-B`))]);
       if (r === 1) check(ra.card && rb.card, "ラウンド1で2人とも質問カードを選べた");
       if (r < 4) check(ra.pick || rb.pick, `ラウンド${r}で点数の低い方が次の捜査を選べた`);
       await shot(A, `03-result${r}`);

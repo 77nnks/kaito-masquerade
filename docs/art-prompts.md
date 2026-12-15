@@ -178,3 +178,11 @@ ChatGPT で描いた1枚(`docs/images/app-icon-source.png`)から、`python scri
 Create an image: a Windows app icon for a party game called "Phantom Thief & Detective Masquerade". Square 1024x1024. Style: elegant shadow-puppet silhouette, 1920s masquerade ball at night. Center: one bold, simple shape that reads clearly even at 16x16 pixels — an ornate gold Venetian eye mask (#d9b45a) worn by a near-black silhouette of a phantom thief in a top hat (#08060c), with a single small red accent (a rose or jewel). Background: deep velvet purple to wine red gradient (#1f1229 to #3a0e1c) with a soft moonlight rim glow (#7d8fc8) behind the silhouette. Thick, high-contrast shapes, large mask occupying about 60% of the icon, very few details, no thin lines, no text, no letters, no watermark, flat vector-like look.
 
 続けて: Make it much simpler for a tiny app icon: remove all background people, buildings and windows. Keep only the phantom thief silhouette (top hat, head, shoulders) with the big gold mask and the red rose, on a plain smooth purple-to-wine gradient with a large pale moon disc behind the head. Make the mask even bigger and bolder with fewer ornaments. Fill the full square edge to edge.
+
+## 質問カード(2026-12-15)
+
+ChatGPT で2枚並べて描いた1枚(`docs/images/qcards-source.png`)を、左右に切り分けて 420px 幅の webp にしました
+(`qcard-decisive.webp` = 1位の特徴の質問、`qcard-witness.webp` = 2位以下のアリバイの質問)。文字は画面側で中央の羊皮紙に重ねます。
+
+### qcards
+Create an image: two ornate playing-card style "question cards" for a Victorian masquerade-ball detective game, placed side by side on a plain flat dark background with a clear gap between them. Each card is portrait 2:3, front-facing, flat (no perspective, no shadow), filling most of the height. Left card: deep crimson and gold filigree border, a small gold Venetian mask emblem at the top, a large empty cream parchment panel in the center (leave it completely blank, no text, no letters, no question mark). Right card: midnight navy and silver filigree border, a small silver magnifying glass and pocket-watch emblem at the top, the same large empty cream parchment panel in the center (completely blank). Elegant, high contrast, painterly but clean. No text anywhere.

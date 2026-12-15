@@ -1145,7 +1145,7 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .card-lead { max-width: 760px; margin: 4px auto 14px; text-align: center; line-height: 1.6; }
 .q-cards { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
 .q-card {
-  position: relative; width: 210px; aspect-ratio: 2 / 3; padding: 26px 18px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  position: relative; width: 190px; flex-shrink: 0; box-sizing: border-box; aspect-ratio: 210 / 310; padding: 26px 18px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   color: #2a1a10; border: 2px solid var(--gold); border-radius: 12px; cursor: pointer;
   background: var(--q-art, linear-gradient(180deg, #f4e7c6, #e2cd98)) center / cover no-repeat, #efe0b8;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); transition: transform 0.18s, box-shadow 0.18s, opacity 0.2s;
@@ -1165,3 +1165,10 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .next-pick.done b { color: var(--gold); }
 .pick-game { border: 1px solid var(--gold); background: rgba(42, 26, 34, 0.9); color: #f6e7c2; padding: 6px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
 .pick-game:hover:not(:disabled) { background: var(--gold); color: #24160c; }
+.q-card.has-art { border: none; padding: 62px 30px 26px; justify-content: flex-start; flex-shrink: 0; }
+.q-card.has-art .q-text { background: none; padding: 0; font-size: 20px; }
+.q-card.has-art .q-pick { margin-top: auto; background: none; }
+.q-card .who b { color: #6e1426; }
+.q-witness .q-card .who b { color: #1f3a63; }
+.result-pager .card-lead { margin: 0 auto 10px; }
+.q-card, .q-card:hover:not(:disabled), .q-card:disabled { background: var(--q-art, linear-gradient(180deg, #f4e7c6, #e2cd98)) center / cover no-repeat, #efe0b8; color: #2a1a10; }
