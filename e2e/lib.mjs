@@ -94,9 +94,10 @@ export async function handleResult(p, shot) {
     await p.click(".q-card:last-child");
     await p.waitForSelector(".round-result .clue-card", { timeout: 5000 });
   }
+  // 質問が届くたびに部屋の表示が更新され、要素が差し替わるので、ハンドルではなくセレクタで押す
   const pick = await p.$(".next-pick.mine .pick-game.alt");
   if (pick) {
-    await pick.click();
+    await p.click(".next-pick.mine .pick-game.alt");
     await p.waitForSelector(".next-pick.done", { timeout: 5000 });
   }
   return { card: !!card, pick: !!pick };

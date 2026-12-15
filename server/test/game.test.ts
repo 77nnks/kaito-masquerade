@@ -1129,6 +1129,9 @@ describe("ミニゲームに出る招待客と現場の手がかり", () => {
     expect(last(b, "roundResult")!.scene).toEqual(ra.scene);
     expect(last(c, "roundResult")!.scene).toBeUndefined();
     expect(game._debug.clues(c).some((x) => x.kind === "scene")).toBe(false);
+    // 現場の手がかりで消えた人について聞くカードは出ない
+    const cleared = game._debug.caseFile!.guests[ra.scene!.clears![0]].name;
+    expect(last(b, "roundResult")!.cards!.some((x) => x.text.includes(cleared))).toBe(false);
     // 質問は全員の画面に出る。答え(はい・いいえ)は出ない
     game.handle(a, { t: "askCard", round: 1, index: 0 });
     const ph = last(c, "room")!.phase;

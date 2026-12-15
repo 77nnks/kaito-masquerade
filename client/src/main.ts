@@ -1261,8 +1261,11 @@ function updateStage() {
   if (lobby) lobby.replaceWith(lobbyScreen());
   const readyBar = app.querySelector<HTMLElement>(".ready-bar");
   if (readyBar) readyBar.replaceWith(readyBarEl());
-  const askedList = app.querySelector<HTMLElement>(".asked-list");
-  if (askedList) askedList.outerHTML = askedListHtml();
+  if (askedListRef) {
+    const n = el(askedListHtml());
+    askedListRef.replaceWith(n);
+    askedListRef = n;
+  }
   const nextPick = app.querySelector<HTMLElement>(".next-pick");
   if (nextPick) nextPick.replaceWith(nextPickEl());
   const waiting = app.querySelector<HTMLElement>(".accuse-waiting");
@@ -1430,11 +1433,11 @@ function roundResultScreen(): HTMLElement {
       label: "幕間の出来事",
       body: pageEl(`<div class="clue-card clue-event"><div class="tag">幕間の出来事(全員が見ています)</div><p>${decorateTraits(withFaces(r.event.text, state.guests, 26))}</p></div>`),
     });
-  pages.push({
-    label: "順位と質問",
-    body: pageEl(`<ol class="ranking-mini">${rows}</ol>${askedListHtml()}
-    ${state.solo ? "" : `<p class="muted small page-note">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}`),
-  });
+  const rankingPage = pageEl(`<ol class="ranking-mini">${rows}</ol>${askedListHtml()}
+    ${state.solo ? "" : `<p class="muted small page-note">手がかりは自分にしか見えません。声で教え合うかどうかはあなた次第。</p>`}`);
+  // ページ送りは表示中のページしか画面に置かないので、見ていないあいだも更新できるよう覚えておく
+  askedListRef = rankingPage.querySelector<HTMLElement>(".asked-list");
+  pages.push({ label: "順位と質問", body: rankingPage });
   const early = earlyAccuseEl(r.round);
   const tip = tipBoxEl(r.round);
   if (early.tagName !== "SPAN" || tip.tagName !== "SPAN") {
@@ -1451,6 +1454,8 @@ function roundResultScreen(): HTMLElement {
 }
 
 /** みんなが選んだ質問(答えは本人だけが知っている) */
+let askedListRef: HTMLElement | null = null;
+
 function askedListHtml(): string {
   const p = state.phase;
   const asked = p.kind === "roundResult" ? (p.asked ?? []) : [];

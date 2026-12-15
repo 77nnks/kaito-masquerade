@@ -610,14 +610,15 @@ export class Game {
       // 解いた人は質問カードを選ぶ(1位は特徴の質問3枚、2位はアリバイ2枚、それ以降は1枚)
       let clue: Clue | undefined;
       let questions: Question[] = [];
-      if (r.clueKind === "decisive" || r.clueKind === "witness") {
-        const tier = r.clueKind === "decisive" ? "decisive" : "witness";
-        questions = makeQuestions(this.io.rng, c, p.knowledge, tier, CARD_COUNTS[Math.min(i, CARD_COUNTS.length - 1)]);
-      }
+      // 現場の手がかりを先に手帳へ入れ、その人を聞くだけの無駄なカードが出ないようにする
       const mine = r.solved ? scene : undefined;
       if (mine) {
         p.clues.push(mine);
         mine.clears?.forEach((id) => p.knowledge.eliminatedGuests.add(id));
+      }
+      if (r.clueKind === "decisive" || r.clueKind === "witness") {
+        const tier = r.clueKind === "decisive" ? "decisive" : "witness";
+        questions = makeQuestions(this.io.rng, c, p.knowledge, tier, CARD_COUNTS[Math.min(i, CARD_COUNTS.length - 1)]);
       }
       if (questions.length === 0) clue = makeClue(this.io.rng, c, p.knowledge, r.clueKind, round, opts);
       else if (p.cpu) {
