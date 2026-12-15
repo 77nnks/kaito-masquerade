@@ -1172,3 +1172,8 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .q-witness .q-card .who b { color: #1f3a63; }
 .result-pager .card-lead { margin: 0 auto 10px; }
 .q-card, .q-card:hover:not(:disabled), .q-card:disabled { background: var(--q-art, linear-gradient(180deg, #f4e7c6, #e2cd98)) center / cover no-repeat, #efe0b8; color: #2a1a10; }
+/* 手帳の容疑者の札: 名前は2行まで折り返し、特徴の印も折り返して札の中に収める */
+.nb-guest { grid-template-columns: 46px minmax(0, 1fr); }
+.nb-guest .guest-svg { width: 46px; height: auto; max-height: 92px; }
+.nb-guest .nb-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 0.9em; }
+.nb-guest .traits { flex-wrap: wrap; row-gap: 2px; }
