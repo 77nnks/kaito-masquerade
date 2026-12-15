@@ -6,6 +6,7 @@ import type {
   Difficulty,
   FinaleResult,
   MinigameKind,
+  NextPick,
   Phase,
   PlayerInfo,
   Puzzle,
@@ -16,7 +17,23 @@ import { AVATAR_COUNT, EARLY_BONUS, INSIDER_MIN_PLAYERS, MINIGAME_LABEL, INSIDER
 import { ACHIEVEMENT_IDS } from "../../../shared/src/achievements";
 import { accuseLine, earlyLine, roundLine } from "./chatter";
 import type { CaseRules } from "../../../shared/src/cases";
-import { type CaseFile, type Knowledge, changeMasks, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge, startMaskHistory } from "./case";
+import {
+  type CaseFile,
+  type Knowledge,
+  type Question,
+  CARD_COUNTS,
+  answerQuestion,
+  changeMasks,
+  generateCase,
+  makeClue,
+  makeEventClue,
+  makeNotice,
+  makeQuestions,
+  newKnowledge,
+  pickQuestion,
+  questionText,
+  startMaskHistory,
+} from "./case";
 import { type Generated, checkAnswer, generatePuzzle } from "./minigames";
 import { type Rng, shuffle } from "./rng";
 
@@ -112,6 +129,10 @@ interface Player {
   cpu?: { skill: number }; // 1人モードのライバル探偵(0～1、高いほど速く正確)
   avatar: number;
   title?: string;
+  /** 捜査結果の画面で、まだ選んでいない質問カード */
+  pendingCards?: { round: number; kind: ClueKind; questions: Question[] };
+  /** 最後に送った捜査結果(結果の画面で入り直したときに送り直す) */
+  lastResult?: Extract<ServerMsg, { t: "roundResult" }>;
 }
 
 interface Submission {
@@ -225,6 +246,13 @@ export class Game {
     if (this.phase.kind === "minigame" && this.puzzle) {
       this.send(p.id, { t: "puzzle", round: this.phase.round, puzzle: this.puzzle });
     }
+    // 捜査結果の画面で入り直したら、結果(選んでいない質問カード、選んだ答え)を送り直す
+    const ph = this.phase;
+    if (ph.kind === "roundResult" && p.lastResult?.round === ph.round) {
+      this.send(p.id, p.lastResult);
+      const answered = p.clues.find((cl) => cl.round === ph.round && (cl.kind === "decisive" || cl.kind === "witness"));
+      if (!p.lastResult.clue && !p.pendingCards && answered) this.send(p.id, { t: "cardAnswer", round: p.lastResult.round, clue: answered });
+    }
     if (this.phase.kind === "finale" && this.lastFinale) this.send(p.id, { t: "finale", result: this.lastFinale });
   }
 
@@ -314,6 +342,12 @@ export class Game {
       case "tip":
         this.sendTip(p, msg.to, msg.guestId);
         break;
+      case "askCard":
+        this.askCard(p, msg.round, msg.index);
+        break;
+      case "pickNext":
+        this.pickNext(p, msg.round, msg.game);
+        break;
       case "accuse":
         if (!this.caseFile) return;
         if (!this.caseFile.guests.some((g) => g.id === msg.guestId)) return;
@@ -372,6 +406,8 @@ export class Game {
       p.score = 0;
       p.clues = [];
       p.knowledge = newKnowledge();
+      p.pendingCards = undefined;
+      p.lastResult = undefined;
     }
     this.lastFinale = null;
     this.accusations.clear();
@@ -562,31 +598,52 @@ export class Game {
 
     // 試合のなかほど(2ラウンド目の後)に、全員へ同じ幕間の出来事
     const event = round === EVENT_AFTER_ROUND ? makeEventClue(this.io.rng, this.caseFile, round) : undefined;
-    for (const r of ranking) {
+    ranking.forEach((r, i) => {
       const p = this.players.get(r.playerId)!;
-      const clue = makeClue(this.io.rng, this.caseFile, p.knowledge, r.clueKind, round, { disguise: this.rules.disguise });
-      p.clues.push(clue);
+      const c = this.caseFile!;
+      const opts = { disguise: this.rules.disguise };
+      // 解いた人は質問カードを選ぶ(1位は特徴の質問3枚、2位はアリバイ2枚、それ以降は1枚)
+      let clue: Clue | undefined;
+      let questions: Question[] = [];
+      if (r.clueKind === "decisive" || r.clueKind === "witness") {
+        const tier = r.clueKind === "decisive" ? "decisive" : "witness";
+        questions = makeQuestions(this.io.rng, c, p.knowledge, tier, CARD_COUNTS[Math.min(i, CARD_COUNTS.length - 1)]);
+      }
+      if (questions.length === 0) clue = makeClue(this.io.rng, c, p.knowledge, r.clueKind, round, opts);
+      else if (p.cpu) clue = answerQuestion(this.io.rng, c, p.knowledge, questions[pickQuestion(this.io.rng, c, p.knowledge, questions, p.cpu.skill)], r.clueKind, round, opts);
+      else p.pendingCards = { round, kind: r.clueKind, questions };
+      if (clue) p.clues.push(clue);
       if (event) {
         p.clues.push(event);
         event.clears?.forEach((id) => p.knowledge.eliminatedGuests.add(id));
       }
-      if (p.connected)
-        this.send(p.id, {
-          t: "roundResult",
-          round,
-          // Infinity は JSON にできないので -1 にする
-          ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
-          clue,
-          ...(event ? { event } : {}),
-        });
-    }
+      p.lastResult = {
+        t: "roundResult",
+        round,
+        // Infinity は JSON にできないので -1 にする
+        ranking: ranking.map((x) => ({ ...x, timeMs: Number.isFinite(x.timeMs) ? x.timeMs : -1 })),
+        ...(clue ? { clue } : {}),
+        ...(p.pendingCards ? { cards: questions.map((q) => ({ text: questionText(c, q, round, opts), tier: r.clueKind === "decisive" ? ("decisive" as const) : ("witness" as const) })) } : {}),
+        ...(event ? { event } : {}),
+      };
+      if (p.connected) this.send(p.id, p.lastResult);
+    });
 
     this.puzzle = null;
     this.answer = null;
     this.gen = null;
     const endsAt = this.io.now() + this.timings.roundResultMs;
-    const next = round < this.rounds.length ? () => this.startRound(round + 1) : () => this.startAccusation();
-    this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt }, this.timings.roundResultMs, next);
+    const go = round < this.rounds.length ? () => this.startRound(round + 1) : () => this.startAccusation();
+    // 選ばなかった質問カードは、次へ進む前にサーバーが1枚選んで答える
+    const next = () => {
+      this.resolvePendingCards();
+      go();
+    };
+    const nextPick = round < this.rounds.length ? this.makeNextPick(round, ranking) : undefined;
+    this.setPhase({ kind: "roundResult", round, totalRounds: this.rounds.length, endsAt, ...(nextPick ? { nextPick } : {}) }, this.timings.roundResultMs, next);
+    // 選ぶ人がCPUなら、すぐにどちらかを選ぶ
+    if (nextPick && this.players.get(nextPick.chooserId)?.cpu)
+      this.pickNext(this.players.get(nextPick.chooserId)!, round, nextPick.options[Math.floor(this.io.rng() * nextPick.options.length)]);
     // CPUのひとこと(結果画面が出てから少し後に)
     for (const cpu of this.cpus()) {
       const c = this.caseFile;
@@ -617,6 +674,60 @@ export class Game {
         }
       });
     }
+  }
+
+  /** 質問カードを1枚選んで、答えを手がかりとして受け取る */
+  private askCard(p: Player, round: number, index: number) {
+    const pc = p.pendingCards;
+    if (!pc || pc.round !== round || this.phase.kind !== "roundResult" || this.phase.round !== round || !this.caseFile) return;
+    const q = pc.questions[index];
+    if (!q) return;
+    p.pendingCards = undefined;
+    const clue = answerQuestion(this.io.rng, this.caseFile, p.knowledge, q, pc.kind, round, { disguise: this.rules.disguise });
+    // 幕間の出来事より前に並べる(手帳の順番を捜査の順にする)
+    const at = p.clues.findIndex((cl) => cl.kind === "event" && cl.round > round);
+    if (at >= 0) p.clues.splice(at, 0, clue);
+    else p.clues.push(clue);
+    if (p.connected) this.send(p.id, { t: "cardAnswer", round, clue });
+  }
+
+  /** 時間内に選ばれなかった質問カードを、適当に1枚選んで答える */
+  private resolvePendingCards() {
+    for (const p of this.players.values()) {
+      const pc = p.pendingCards;
+      if (!pc) continue;
+      this.askCard(p, pc.round, Math.floor(this.io.rng() * pc.questions.length));
+      p.pendingCards = undefined;
+    }
+  }
+
+  /**
+   * 次の捜査を選ぶ人と選択肢。点数がいちばん低い人(同点ならこの捜査の順位が低い人)が、
+   * 予定のミニゲームとほかの1本から選ぶ。文章を読むものは1試合1本まで、という決まりは守る
+   */
+  private makeNextPick(round: number, ranking: RoundRanking[]): NextPick | undefined {
+    const order = new Map(ranking.map((r, i) => [r.playerId, i]));
+    const chooser = [...this.players.values()]
+      .filter((p) => p.connected)
+      .sort((a, b) => a.score - b.score || (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0))[0];
+    if (!chooser) return undefined;
+    const planned = this.rounds[round];
+    const allowed = this.rules.pictureOnly ? ALL_MINIGAMES.filter((g) => !TEXT_MINIGAMES.includes(g)) : ALL_MINIGAMES;
+    const others = this.rounds.filter((_, i) => i !== round);
+    const textUsed = others.some((g) => TEXT_MINIGAMES.includes(g));
+    const pool = allowed.filter((g) => !this.rounds.includes(g) && !(textUsed && TEXT_MINIGAMES.includes(g)));
+    if (pool.length === 0) return undefined;
+    const alt = pool[Math.floor(this.io.rng() * pool.length)];
+    return { chooserId: chooser.id, options: [planned, alt] };
+  }
+
+  private pickNext(p: Player, round: number, game: MinigameKind) {
+    const ph = this.phase;
+    if (ph.kind !== "roundResult" || ph.round !== round || !ph.nextPick || ph.nextPick.chooserId !== p.id || ph.nextPick.chosen) return;
+    if (!ph.nextPick.options.includes(game)) return;
+    this.rounds[round] = game;
+    this.phase = { ...ph, nextPick: { ...ph.nextPick, chosen: game } };
+    this.broadcastRoom();
   }
 
   /** メモを渡す。中身が本当かどうかはサーバーも確かめない(嘘をついてよい) */
@@ -800,7 +911,14 @@ export class Game {
 
   // テスト用
   get _debug() {
-    return { phase: this.phase, caseFile: this.caseFile, answer: this.answer, accusations: this.accusations, rounds: this.rounds };
+    return {
+      phase: this.phase,
+      caseFile: this.caseFile,
+      answer: this.answer,
+      accusations: this.accusations,
+      rounds: this.rounds,
+      clues: (id: string) => this.players.get(id)?.clues ?? [],
+    };
   }
 }
 

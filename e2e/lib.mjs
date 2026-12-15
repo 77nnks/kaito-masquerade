@@ -85,3 +85,19 @@ export async function online(p) {
   if (await p.isVisible(".online-back")) return;
   await p.click(".to-online");
 }
+
+/** 捜査結果の画面で、質問カードがあれば1枚選び、答え(手がかり)が出るのを確かめる。次の捜査を選べるなら、もう一方を選ぶ */
+export async function handleResult(p, shot) {
+  const card = await p.waitForSelector(".q-card", { timeout: 2500 }).catch(() => null);
+  if (card) {
+    if (shot) { await p.waitForTimeout(700); await shot("cards"); }
+    await p.click(".q-card:last-child");
+    await p.waitForSelector(".round-result .clue-card", { timeout: 5000 });
+  }
+  const pick = await p.$(".next-pick.mine .pick-game.alt");
+  if (pick) {
+    await pick.click();
+    await p.waitForSelector(".next-pick.done", { timeout: 5000 });
+  }
+  return { card: !!card, pick: !!pick };
+}

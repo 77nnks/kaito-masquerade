@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg } from "../../shared/src/protocol";
-import { changeMasks, generateCase, makeClue, makeEventClue, makeNotice, newKnowledge, startMaskHistory } from "../src/game/case";
+import {
+  CARD_COUNTS,
+  answerQuestion,
+  changeMasks,
+  generateCase,
+  makeClue,
+  makeEventClue,
+  makeNotice,
+  makeQuestions,
+  newKnowledge,
+  pickQuestion,
+  startMaskHistory,
+  traitQuestionMax,
+} from "../src/game/case";
 import {
   _permutations,
   _seatHolds,
@@ -138,6 +151,89 @@ describe("手がかりのバランス(4ラウンド)", () => {
     expect(r.left).toBeLessThan(3.2);
   });
   it("全敗は4人残る", () => expect(run(["witness", "witness", "witness", "witness"]).left).toBeGreaterThanOrEqual(4));
+});
+
+describe("質問カード", () => {
+  it("1位は特徴の質問、2位以下はアリバイの質問。答えで怪盗は消えず、手帳の clears と知識が一致する", () => {
+    for (let s = 0; s < 300; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      for (let r = 1; r <= 4; r++) {
+        const tier = r % 2 ? "decisive" : "witness";
+        const qs = makeQuestions(rng, c, k, tier, tier === "decisive" ? 3 : 2);
+        if (qs.length === 0) break;
+        const left = c.guests.filter((g) => !k.eliminatedGuests.has(g.id));
+        if (tier === "witness") expect(qs.every((q) => q.type === "alibi")).toBe(true);
+        for (const q of qs) {
+          if (q.type === "alibi") expect(left.some((g) => g.id === q.guestId)).toBe(true);
+          else {
+            // ひと目で半分に割れる質問は出さない(当てはまる候補は少数だけ)
+            const yes = left.filter((g) => g[q.trait.key] === q.trait.value).length;
+            expect(yes).toBeGreaterThan(0);
+            expect(yes).toBeLessThanOrEqual(traitQuestionMax(left.length));
+          }
+        }
+        const clue = answerQuestion(rng, c, k, qs[0], tier, r);
+        expect(clue.text).toMatch(/^質問「/);
+        expect(clue.clears ?? []).not.toContain(c.culpritId);
+        for (const id of clue.clears ?? []) expect(k.eliminatedGuests.has(id)).toBe(true);
+        expect(k.eliminatedGuests.has(c.culpritId)).toBe(false);
+        expect(k.eliminatedTreasures.has(c.treasureId)).toBe(false);
+        if (tier === "decisive") expect(clue.clearsTreasure?.length ?? 0).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("怪盗のアリバイは必ず「はっきりしない」になり、誰も消えない", () => {
+    for (let s = 0; s < 100; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      const clue = answerQuestion(rng, c, k, { type: "alibi", guestId: c.culpritId }, "witness", 1);
+      expect(clue.text).toContain("はっきりしなかった");
+      expect(clue.clears).toEqual([]);
+      expect(k.eliminatedGuests.size).toBe(0);
+    }
+  });
+
+  // 調整の目安: うまい質問を選ぶと、3勝でほぼ絞れ、1勝で2～3人残る。適当に選ぶより確かに強い
+  const run = (ranks: number[], skill: number) => {
+    let left = 0;
+    let solved = 0;
+    const N = 1000;
+    for (let s = 0; s < N; s++) {
+      const rng = seededRng(s);
+      const c = generateCase(rng);
+      const k = newKnowledge();
+      ranks.forEach((rank, i) => {
+        const kind = rank === 0 ? "decisive" : "witness";
+        const qs = makeQuestions(rng, c, k, kind, CARD_COUNTS[Math.min(rank, 2)]);
+        if (qs.length === 0) makeClue(rng, c, k, kind, i + 1);
+        else answerQuestion(rng, c, k, qs[pickQuestion(rng, c, k, qs, skill)], kind, i + 1);
+      });
+      left += 8 - k.eliminatedGuests.size;
+      if (k.eliminatedGuests.size === 7) solved++;
+    }
+    return { left: left / N, solvedRate: solved / N };
+  };
+  it("3勝してうまく選べば8割以上1人に絞れる", () => expect(run([0, 0, 0, 1], 1).solvedRate).toBeGreaterThan(0.8));
+  it("2勝なら半分ほど絞れる", () => {
+    const r = run([0, 0, 1, 1], 1).solvedRate;
+    expect(r).toBeGreaterThan(0.4);
+    expect(r).toBeLessThan(0.75);
+  });
+  it("1勝は2～3人残る", () => {
+    const r = run([0, 1, 1, 1], 1).left;
+    expect(r).toBeGreaterThan(2);
+    expect(r).toBeLessThan(3.2);
+  });
+  it("全敗(2位ばかり)は4～5人残る", () => {
+    const r = run([1, 1, 1, 1], 1).left;
+    expect(r).toBeGreaterThanOrEqual(4);
+    expect(r).toBeLessThan(5.5);
+  });
+  it("よく考えて選ぶほうが、適当に選ぶより絞れる", () => expect(run([0, 0, 1, 1], 1).left).toBeLessThan(run([0, 0, 1, 1], 0).left - 0.2));
 });
 
 describe("ミニゲームの問題", () => {
@@ -571,7 +667,7 @@ describe("絵で解くミニゲーム", () => {
 
 // ---- ゲーム全体の流れ(タイマーは手動で進める) ----
 
-function setup(timings?: Partial<Timings>) {
+function setup(timings?: Partial<Timings>, seed = 42) {
   const inbox = new Map<string, ServerMsg[]>();
   let now = 1_000_000;
   // 複数のタイマーを時刻順に持つ(CPUの行動もタイマーで動く)
@@ -589,7 +685,7 @@ function setup(timings?: Partial<Timings>) {
           timers = timers.filter((x) => x !== t);
         };
       },
-      rng: seededRng(42),
+      rng: seededRng(seed),
       newId: () => `p${++idSeq}`,
     },
     { introMs: 1000, minigameMs: 60_000, roundResultMs: 1000, accusationMs: 30_000, wrongPenaltyMs: 5000, ...timings },
@@ -660,9 +756,18 @@ describe("ゲームの進行", () => {
       expect(game._debug.phase.kind).toBe("roundResult");
       const res = last(b, "roundResult")!;
       expect(res.ranking[0].name).toBe("友達"); // 4秒 < 2秒+5秒
-      expect(res.clue.kind).toBe("decisive");
-      expect(last(a, "roundResult")!.clue.kind).toBe("witness");
-      advance();
+      // 解いた人は質問カードを選ぶ。1位は特徴の質問3枚、2位はアリバイの質問2枚
+      // (候補が1人まで絞れたあとは、カードではなく今までどおりの手がかりになる)
+      const ra = last(a, "roundResult")!;
+      if (res.cards) expect(res.cards.every((c) => c.tier === "decisive")).toBe(true);
+      if (ra.cards) expect(ra.cards.map((c) => c.tier)).toEqual(["witness", "witness"]);
+      if (res.cards) {
+        game.handle(b, { t: "askCard", round, index: 0 });
+        expect(last(b, "cardAnswer")).toMatchObject({ round, clue: { kind: "decisive" } });
+      } else expect(res.clue?.kind).toBe("decisive");
+      if (!ra.cards) expect(ra.clue?.kind).toBe("witness");
+      advance(); // a は選ばずに進む → サーバーが1枚選ぶ
+      if (ra.cards) expect(last(a, "cardAnswer")).toMatchObject({ round, clue: { kind: "witness" } });
     }
 
     expect(game._debug.phase.kind).toBe("accusation");
@@ -868,7 +973,7 @@ describe("ゲームの進行", () => {
     advance(); // intro → round 1
     for (let r = 1; r <= 4; r++) {
       while (game._debug.phase.kind === "minigame") advance(); // 人間は解かない(時間切れ)
-      expect(last(a, "roundResult")?.clue.kind).not.toBe("rumor");
+      expect(last(a, "roundResult")?.ranking.find((x) => x.playerId === a)?.clueKind).not.toBe("rumor");
       while (game._debug.phase.kind === "roundResult") advance();
     }
   });
@@ -908,6 +1013,129 @@ describe("早期告発", () => {
     expect(fa).toMatchObject({ guestId: c.culpritId, early: 1, bonus: 9, points: 24 });
     expect(fb.points).toBe(15);
     expect(f.highlights?.map((h) => h.title)).toContain("早期告発の名探偵");
+  });
+});
+
+describe("質問カードの進行", () => {
+  it("カードは1回だけ選べ、答えは本人の手帳に入る。CPUはその場で選ぶ", () => {
+    const { game, advance, last, inbox } = setup({ roundResultMs: 30_000 });
+    const a = game.join("のん") as string;
+    const cpu = game.addCpu("ミナト", 1)!;
+    game.handle(a, { t: "start" });
+    advance();
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1 });
+    // CPU は早送りで2位以下
+    const res = last(a, "roundResult")!;
+    expect(res.ranking[0].playerId).toBe(a);
+    expect(res.cards).toHaveLength(3);
+    expect(res.clue).toBeUndefined();
+    expect(JSON.stringify(res.cards)).not.toMatch(/はい|いいえ/); // 答えは選ぶまで送らない
+    game.handle(a, { t: "askCard", round: 1, index: 1 });
+    const ans = last(a, "cardAnswer")!;
+    expect(ans.clue.text).toContain(res.cards![1].text);
+    const count = (inbox.get(a) ?? []).filter((m) => m.t === "cardAnswer").length;
+    game.handle(a, { t: "askCard", round: 1, index: 0 }); // 2回目は無視
+    expect((inbox.get(a) ?? []).filter((m) => m.t === "cardAnswer").length).toBe(count);
+    expect(game._debug.clues(a).some((c) => c.text === ans.clue.text)).toBe(true);
+    expect(game._debug.clues(cpu).filter((c) => c.round === 1 && (c.kind === "witness" || c.kind === "decisive"))).toHaveLength(1);
+  });
+});
+
+describe("質問カードと入り直し", () => {
+  it("結果の画面で入り直すと、選んでいないカードが届いて選べる。選んだあとなら答えが届く", () => {
+    const { game, advance, last, inbox } = setup({ roundResultMs: 30_000 });
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    const answer = game._debug.answer!;
+    game.handle(a, { t: "answer", round: 1, answer, elapsedMs: 1000 });
+    game.handle(b, { t: "answer", round: 1, answer, elapsedMs: 2000 });
+    const cards = last(a, "roundResult")!.cards!;
+    game.handle(b, { t: "askCard", round: 1, index: 0 });
+    const bAnswer = last(b, "cardAnswer")!.clue;
+    game.leave(a);
+    game.leave(b);
+    inbox.clear();
+    expect(game.join("A", a)).toBe(a);
+    game.resendState(a);
+    expect(last(a, "roundResult")?.cards).toEqual(cards);
+    game.handle(a, { t: "askCard", round: 1, index: 2 });
+    expect(last(a, "cardAnswer")?.clue.text).toContain(cards[2].text);
+    expect(game.join("B", b)).toBe(b);
+    game.resendState(b);
+    expect(last(b, "roundResult")?.cards).toBeTruthy();
+    expect(last(b, "cardAnswer")?.clue).toEqual(bAnswer);
+  });
+});
+
+describe("次の捜査を選ぶ", () => {
+  it("点数がいちばん低い人が2つから選ぶと、次の捜査がそれになる。ほかの人は選べない", () => {
+    const { game, advance, last } = setup({ roundResultMs: 30_000 });
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "start" });
+    advance();
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1000 });
+    advance(); // b は時間切れ → b が最下位
+    const ph = game._debug.phase;
+    if (ph.kind !== "roundResult" || !ph.nextPick) throw new Error("選ぶ画面になっていない");
+    expect(ph.nextPick.chooserId).toBe(b);
+    expect(ph.nextPick.options).toHaveLength(2);
+    expect(ph.nextPick.options[0]).toBe(game._debug.rounds[1]);
+    expect(game._debug.rounds).not.toContain(ph.nextPick.options[1]);
+    const alt = ph.nextPick.options[1];
+    game.handle(a, { t: "pickNext", round: 1, game: alt }); // a は選べない
+    expect(last(b, "room")?.phase).not.toMatchObject({ nextPick: { chosen: alt } });
+    game.handle(b, { t: "pickNext", round: 1, game: "safe" === alt ? "cipher" : "safe" }); // 選択肢にないもの
+    game.handle(b, { t: "pickNext", round: 1, game: alt });
+    expect(last(a, "room")?.phase).toMatchObject({ kind: "roundResult", nextPick: { chosen: alt } });
+    game.handle(a, { t: "ready" });
+    game.handle(b, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", round: 2, game: alt });
+  });
+
+  it("選ばなければ予定どおり。文章を読むミニゲームは1試合1本まで。最後の捜査のあとは選ばない", () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const { game, advance } = setup({}, seed);
+      const a = game.join("A") as string;
+      game.join("B");
+      game.handle(a, { t: "start" });
+      advance();
+      for (let round = 1; round <= 4; round++) {
+        while (game._debug.phase.kind === "minigame") advance();
+        const ph = game._debug.phase;
+        if (ph.kind !== "roundResult") throw new Error("結果ではない");
+        if (round === 4) expect(ph.nextPick).toBeUndefined();
+        else {
+          expect(ph.nextPick).toBeTruthy();
+          // 選択肢のどちらを選んでも、文章を読むものは1本まで
+          for (const g of ph.nextPick!.options) {
+            const rounds = [...game._debug.rounds];
+            rounds[round] = g;
+            expect(rounds.filter((x) => TEXT_MINIGAMES.includes(x)).length).toBeLessThanOrEqual(1);
+          }
+          const planned = game._debug.rounds[round];
+          advance();
+          expect(game._debug.phase).toMatchObject({ kind: "minigame", game: planned });
+          continue;
+        }
+        advance();
+      }
+    }
+  });
+
+  it("1人モードでCPUが最下位なら、CPUがその場で選ぶ", () => {
+    const { game, advance } = setup({ roundResultMs: 30_000 });
+    const a = game.join("のん") as string;
+    game.addCpu("ミナト", 0);
+    game.handle(a, { t: "start" });
+    advance();
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1 });
+    while (game._debug.phase.kind === "minigame") advance();
+    const ph = game._debug.phase;
+    if (ph.kind !== "roundResult" || !ph.nextPick) throw new Error("選ぶ画面になっていない");
+    if (ph.nextPick.chooserId !== a) expect(ph.nextPick.chosen).toBeTruthy();
   });
 });
 

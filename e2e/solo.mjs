@@ -1,5 +1,5 @@
 // 1人モード: 事件ファイル1を最初から結末まで遊ぶ。
-import { openBrowser, newPlayer, shooter, check, URL, readyIntro, pickCase } from "./lib.mjs";
+import { openBrowser, newPlayer, shooter, check, URL, readyIntro, pickCase, handleResult } from "./lib.mjs";
 import { solve } from "./solvers.mjs";
 
 export async function run() {
@@ -26,6 +26,8 @@ export async function run() {
       await A.waitForSelector(".round-result", { timeout: 100000 });
       // 幕間の見出し(1.6秒)が消えてから撮る
       await A.waitForTimeout(1800);
+      const res = await handleResult(A, () => shot(A, `02-result${r}-cards`));
+      if (r === 1) check(res.card, "1位のラウンドで質問カードを選んで答えを受け取った");
       await shot(A, `02-result${r}`);
       await A.click(".ready-btn");
     }
