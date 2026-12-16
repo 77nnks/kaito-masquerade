@@ -147,8 +147,7 @@ export function howToCard(kind: MinigameKind, onStart: () => void, startLabel = 
         <p class="howto-penalty">${esc(PENALTY_TEXT)}</p>
       </div>
     </div>
-    <div class="howto-actions"><button class="primary howto-start">${esc(startLabel)}</button>
-      <span class="muted small">タイムは「始める」のあとから測ります</span></div>
+    <div class="howto-actions"><button class="primary howto-start">${esc(startLabel)}</button></div>
   </div>`);
   card.querySelector(".howto-start")!.addEventListener("click", () => {
     markHowToSeen(kind);

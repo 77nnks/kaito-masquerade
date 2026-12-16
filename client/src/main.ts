@@ -439,12 +439,15 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
 function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void) {
   if (!needsHowTo(kind)) return countdown(area, done);
   area.classList.add("counting");
-  area.append(
+  const ov = el(`<div class="howto-overlay howto-brief"></div>`);
+  ov.append(
     howToCard(kind, () => {
+      ov.remove();
       area.classList.remove("counting");
       if (area.isConnected) countdown(area, done);
     }),
   );
+  document.body.append(ov);
 }
 
 /** 3・2・1 の長さ(サーバーの COUNTDOWN_MS と同じ) */
@@ -478,12 +481,16 @@ function briefingView(area: HTMLElement, kind: MinigameKind) {
     area.append(box);
   };
   if (!mine && needsHowTo(kind)) {
-    area.append(
+    // 遊び方は画面いっぱいに大きく出す(手帳の上にも重ねる)
+    const ov = el(`<div class="howto-overlay howto-brief"></div>`);
+    ov.append(
       howToCard(kind, () => {
+        ov.remove();
         state.conn?.send({ t: "ready" });
         if (area.isConnected) waitBox();
       }),
     );
+    document.body.append(ov);
     return;
   }
   waitBox();
@@ -565,10 +572,7 @@ function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void, can
         if (state.solo) state.conn?.send({ t: "pause", on: false });
       }
     };
-    const card = howToCard(kind, close, "閉じる");
-    const note = card.querySelector<HTMLElement>(".howto-actions .muted");
-    if (note) note.textContent = pause ? "読んでいる間は時間が止まっています" : "時間は止まりません(ほかの探偵も遊んでいます)";
-    ov.append(card);
+    ov.append(howToCard(kind, close, "閉じる"));
     ov.addEventListener("click", (e) => e.target === ov && close());
     document.body.append(ov);
     if (pause) {
@@ -1155,6 +1159,7 @@ function practiceScreen(): HTMLElement {
     list.style.display = "none";
     root.classList.add("playing"); // 遊んでいる間は見出しをしまって、ミニゲームを1画面に収める
     stage.innerHTML = "";
+    document.querySelectorAll(".howto-overlay").forEach((x) => x.remove());
     const guests = generateCase(Math.random).guests;
     const gen = generatePuzzle(kind, Math.random, guests, level);
     let penalty = 0;

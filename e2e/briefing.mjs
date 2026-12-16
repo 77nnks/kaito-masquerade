@@ -27,6 +27,7 @@ export async function run() {
     // A は遊び方を見たことがあるので、すぐ「待っています」になる
     await A.waitForSelector(".brief-wait-text:has-text('探偵B')", { timeout: 10000 });
     await B.waitForSelector(".howto .howto-start", { timeout: 10000 });
+    await B.waitForTimeout(600);
     await A.waitForTimeout(4000); // 読んでいる間に時間がたっても
     check((await timerText(A)) === "", "Bが説明を読んでいる間、Aの時計は進まない(出ない)");
     await shot(A, "1-A-waiting");
