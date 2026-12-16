@@ -1186,3 +1186,10 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .asked-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; background: rgba(20, 13, 28, 0.75); border-left: 3px solid var(--gold-lo, #8a6d2f); }
 .fp-card { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .fp-owner { display: flex; align-items: center; gap: 3px; font-size: 0.72em; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ミニゲームの説明を読み終えて、ほかの探偵を待っている間 / 「捜査開始」の一瞬の表示 */
+.brief-wait-text { min-height: 1.5em; letter-spacing: 0.06em; }
+.go-flash { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 20; animation: go-fade 0.6s ease-out forwards; }
+.go-flash span { font-family: var(--mincho); font-size: 3em; color: var(--gold-hi); text-shadow: 0 0 30px rgba(217, 180, 90, 0.7), 0 2px 8px #000; }
+@keyframes go-fade { from { opacity: 1; transform: scale(1.1); } to { opacity: 0; transform: scale(1); } }
+.timer.paused { opacity: 0.6; }

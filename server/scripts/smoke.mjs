@@ -27,7 +27,17 @@ function player(name, code) {
         if (m.phase.kind !== p.phase?.kind && ["intro", "roundResult"].includes(m.phase.kind)) {
           ws.send(JSON.stringify({ t: "ready" }));
         }
+        // ミニゲームは説明(briefing)を読み終えて「始める」を押してから時間が進む。始まったら答える
+        const brief = m.phase.kind === "minigame" && m.phase.briefing;
+        if (brief && !(p.phase?.kind === "minigame" && p.phase.briefing && p.phase.round === m.phase.round)) {
+          ws.send(JSON.stringify({ t: "ready" }));
+        }
         p.phase = m.phase;
+        if (m.phase.kind === "minigame" && !brief && p.puzzle && p.round === m.phase.round && p.answeredRound !== p.round) {
+          p.answeredRound = p.round;
+          p.last = solve(p.puzzle, 0, p.history);
+          ws.send(JSON.stringify({ t: "answer", round: p.round, answer: p.last, elapsedMs: 1500 }));
+        }
         if (m.phase.kind === "accusation" && !p.accused) {
           p.accused = true;
           ws.send(JSON.stringify({ t: "accuse", guestId: 0, treasureId: 0 }));
@@ -38,8 +48,6 @@ function player(name, code) {
         p.round = m.round;
         p.tried = 0;
         p.history = [];
-        p.last = solve(m.puzzle, 0, p.history);
-        ws.send(JSON.stringify({ t: "answer", round: m.round, answer: p.last, elapsedMs: 1500 }));
       }
       if (m.t === "answerResult" && !m.correct) {
         p.tried++;

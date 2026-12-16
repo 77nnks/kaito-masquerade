@@ -1,5 +1,5 @@
 // ミニゲームの遊び方カード。その端末で初めて遊ぶミニゲームだけ、始める前に出す。
-// 時間は「始める」を押して 3・2・1 が終わってから各自の端末で測るので、読む時間で不利にならない。
+// 説明を読んでいる間は時間が進まない。全員が「始める」を押すとサーバーが開始時刻を決め、3・2・1 のあとから数える。
 import { MINIGAME_LABEL, type MinigameKind } from "../../shared/src/protocol";
 import { el, esc } from "./dom";
 import { imageUrl } from "./assets";

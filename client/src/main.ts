@@ -49,6 +49,7 @@ import { LocalConnection } from "./local";
 import { generateCase } from "../../server/src/game/case";
 import { checkAnswer, generatePuzzle } from "../../server/src/game/minigames";
 import { checkForUpdate } from "./updater";
+import { isPaused, pauseClock, resumeClock } from "./pause";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 
 // ---------------- 状態 ----------------
@@ -297,7 +298,7 @@ function render() {
   const key = !inRoom
     ? state.view
     : state.phase.kind === "minigame"
-      ? `minigame-${state.phase.round}-${state.puzzle?.round ?? 0}`
+      ? `minigame-${state.phase.round}-${state.puzzle?.round ?? 0}-${state.phase.briefing ? "brief" : "play"}`
       : state.phase.kind === "roundResult"
         ? `result-${state.phase.round}-${state.roundResult?.round ?? 0}-${state.roundResult?.clue ? 1 : 0}`
         : state.phase.kind === "finale"
@@ -309,6 +310,7 @@ function render() {
   if (key !== screenKey) {
     screenKey = key;
     document.querySelectorAll(".early-overlay, .howto-overlay").forEach((x) => x.remove());
+    resumeClock();
     minigame = null;
     app.innerHTML = "";
     if (!inRoom) {
@@ -433,10 +435,9 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
   perfume: "見本と同じ色になるよう、香水を調合せよ",
 };
 
-/** 初めて遊ぶミニゲームなら遊び方カードを出し、「始める」のあとで 3・2・1 */
-function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void, onReading?: () => void) {
+/** 練習: 初めて遊ぶミニゲームなら遊び方カードを出し、「始める」のあとで 3・2・1 */
+function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void) {
   if (!needsHowTo(kind)) return countdown(area, done);
-  onReading?.(); // 読んでいるあいだに時間切れにならないよう、サーバーに締め切りを延ばしてもらう
   area.classList.add("counting");
   area.append(
     howToCard(kind, () => {
@@ -446,11 +447,91 @@ function startWithHowTo(area: HTMLElement, kind: MinigameKind, done: () => void,
   );
 }
 
+/** 3・2・1 の長さ(サーバーの COUNTDOWN_MS と同じ) */
+const COUNTDOWN_MS = 3000;
+
+/** ミニゲームの見出しカード(MISSION n・名前・やること) */
+function briefHtml(): string {
+  const p = state.phase;
+  return p.kind === "minigame"
+    ? `<div class="brief"><div class="brief-en">MISSION ${p.round}</div><div class="brief-title">${MINIGAME_LABEL[p.game]} <span class="level">${levelStars(p.level)}</span></div><p>${MINIGAME_BRIEF[p.game]}</p></div>`
+    : "";
+}
+
+/** 説明を読み終えた人に出す「ほかの探偵を待っています」 */
+function briefWaitText(): string {
+  const waiting = state.players.filter((p) => p.connected && !p.cpu && !state.readyIds.includes(p.id)).map((p) => p.name);
+  return waiting.length ? `説明を読んでいる探偵を待っています: ${waiting.map(esc).join("、")}` : "まもなく始まります";
+}
+
 /**
- * ミニゲームの見出し。右に「遊び方」ボタン(いつでも説明を見直せる。時間は止まらない)と「諦める」ボタン。
+ * ミニゲームの説明(時間はまだ進まない)。初めてのミニゲームは遊び方カード、見たことがあれば見出しだけ。
+ * 読み終えたら「準備OK」を送り、全員そろうとサーバーが開始時刻を決める
+ */
+function briefingView(area: HTMLElement, kind: MinigameKind) {
+  const p = state.phase;
+  if (p.kind !== "minigame") return;
+  const mine = state.myId ? state.readyIds.includes(state.myId) : false;
+  area.classList.add("counting");
+  const waitBox = () => {
+    const box = el(`<div class="countdown brief-wait">${briefHtml()}<p class="muted brief-wait-text">${state.solo ? "" : briefWaitText()}</p></div>`);
+    area.append(box);
+  };
+  if (!mine && needsHowTo(kind)) {
+    area.append(
+      howToCard(kind, () => {
+        state.conn?.send({ t: "ready" });
+        if (area.isConnected) waitBox();
+      }),
+    );
+    return;
+  }
+  waitBox();
+  if (!mine) state.conn?.send({ t: "ready" });
+}
+
+/**
+ * 3・2・1。at(手元の時刻)に「捜査開始」になり done を呼ぶ。
+ * オンラインはサーバーが決めた開始時刻に合わせるので、全員が同じ時に始まる
+ */
+function countdown(area: HTMLElement, done: () => void, at = Date.now() + COUNTDOWN_MS) {
+  const box = el(`<div class="countdown">${briefHtml()}<div class="count-num"></div></div>`);
+  const num = box.querySelector<HTMLElement>(".count-num")!;
+  area.classList.add("counting");
+  area.append(box);
+  const finish = () => {
+    box.remove();
+    area.classList.remove("counting");
+    done();
+  };
+  const left = at - Date.now();
+  if (left <= 0) return finish(); // 入り直したときなど、もう始まっている
+  const steps = ["3", "2", "1"];
+  steps.forEach((t, i) => {
+    const wait = left - (3 - i) * 1000;
+    if (wait < -900) return;
+    setTimeout(() => {
+      if (!box.isConnected) return;
+      num.innerHTML = `<span>${t}</span>`;
+      sfx("count");
+    }, Math.max(0, wait));
+  });
+  setTimeout(() => {
+    if (!box.isConnected) return;
+    sfx("go");
+    finish();
+    // 「捜査開始」は問題の上に一瞬だけ重ねる(時間はもう進んでいるので、操作のじゃまはしない)
+    const go = el(`<div class="go-flash"><span>捜査開始</span></div>`);
+    area.append(go);
+    setTimeout(() => go.remove(), 600);
+  }, left);
+}
+
+/**
+ * ミニゲームの見出し。右に「遊び方」ボタン(いつでも説明を見直せる。1人モードと練習では読む間は時間が止まる)と「諦める」ボタン。
  * 諦めるは押し間違えないよう、2回押して決める
  */
-function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void): HTMLElement {
+function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void, canPause = false): HTMLElement {
   const head = el(`<div class="mg-head">${inner}${onGiveUp ? `<button class="giveup-btn" title="このミニゲームを諦める(時間切れと同じ扱い)">諦める</button>` : ""}<button class="howto-btn" title="遊び方を見る">? 遊び方</button></div>`);
   const gb = head.querySelector<HTMLButtonElement>(".giveup-btn");
   if (gb && onGiveUp) {
@@ -473,10 +554,26 @@ function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void): HT
   }
   head.querySelector(".howto-btn")!.addEventListener("click", () => {
     if (document.querySelector(".howto-overlay")) return;
+    // 1人モードと練習は、読んでいる間は時間を止める(オンラインはほかの人がいるので止めない)
+    const pause = canPause && !(state.phase.kind === "minigame" && state.phase.briefing);
     const ov = el(`<div class="howto-overlay"></div>`);
-    ov.append(howToCard(kind, () => ov.remove(), "閉じる"));
-    ov.addEventListener("click", (e) => e.target === ov && ov.remove());
+    const close = () => {
+      ov.remove();
+      if (pause && isPaused()) {
+        resumeClock();
+        if (state.solo) state.conn?.send({ t: "pause", on: false });
+      }
+    };
+    const card = howToCard(kind, close, "閉じる");
+    const note = card.querySelector<HTMLElement>(".howto-actions .muted");
+    if (note) note.textContent = pause ? "読んでいる間は時間が止まっています" : "時間は止まりません(ほかの探偵も遊んでいます)";
+    ov.append(card);
+    ov.addEventListener("click", (e) => e.target === ov && close());
     document.body.append(ov);
+    if (pause) {
+      pauseClock();
+      if (state.solo) state.conn?.send({ t: "pause", on: true });
+    }
   });
   return head;
 }
@@ -486,32 +583,6 @@ function giveUpCover(area: HTMLElement, text: string) {
   area.classList.add("gave-up");
   area.querySelector(".giveup-cover")?.remove();
   area.append(el(`<div class="giveup-cover"><p>${esc(text)}</p></div>`));
-}
-
-function countdown(area: HTMLElement, done: () => void) {
-  const p = state.phase;
-  const brief =
-    p.kind === "minigame"
-      ? `<div class="brief"><div class="brief-en">MISSION ${p.round}</div><div class="brief-title">${MINIGAME_LABEL[p.game]} <span class="level">${levelStars(p.level)}</span></div><p>${MINIGAME_BRIEF[p.game]}</p></div>`
-      : "";
-  const box = el(`<div class="countdown">${brief}<div class="count-num"></div></div>`);
-  const num = box.querySelector<HTMLElement>(".count-num")!;
-  area.classList.add("counting");
-  area.append(box);
-  const steps = ["3", "2", "1", "捜査開始"];
-  steps.forEach((t, i) =>
-    setTimeout(() => {
-      if (!box.isConnected) return;
-      num.innerHTML = `<span${i === 3 ? ' class="go"' : ""}>${t}</span>`;
-      sfx(i === 3 ? "go" : "count");
-      if (i === 3)
-        setTimeout(() => {
-          box.remove();
-          area.classList.remove("counting");
-          done();
-        }, 450);
-    }, i * 600),
-  );
 }
 
 /** 右上の歯車ボタン(設定画面を開く)。Esc キーでも開ける */
@@ -591,7 +662,7 @@ function renderTopbar() {
             ? `<span class="conn-warn">再接続中…</span>`
             : ""
       }</div>
-    <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}" data-total="${phaseTotal(p)}"></div>
+    <div class="timer" data-ends="${"endsAt" in p ? p.endsAt : ""}" data-paused="${p.kind === "minigame" && p.pausedLeft !== undefined ? p.pausedLeft : ""}" data-total="${phaseTotal(p)}"></div>
     <ul class="players">${state.players
       .map(
         (pl) =>
@@ -615,7 +686,9 @@ function tickTimer() {
     t.textContent = "";
     return;
   }
-  const left = Math.max(0, Math.ceil((ends - (Date.now() + state.clockOffset)) / 1000));
+  // 一時停止中(1人モードで遊び方を読んでいる)は止めた時点の残りを出す
+  const paused = t.dataset.paused ? Number(t.dataset.paused) : null;
+  const left = Math.max(0, Math.ceil((paused ?? ends - (Date.now() + state.clockOffset)) / 1000));
   const total = Number(t.dataset.total) || 90;
   const frac = Math.min(1, left / total);
   const ang = frac * 2 * Math.PI;
@@ -629,6 +702,7 @@ function tickTimer() {
     sfx("tick");
   }
   t.classList.toggle("urgent", left <= 10);
+  t.classList.toggle("paused", paused !== null);
   // 残り10秒は画面のふちが赤く脈打つ(まだ解いていないときだけ)
   const solving = state.phase.kind === "minigame" && !app.querySelector(".stamp.ok");
   document.body.classList.toggle("danger", solving && left <= 10 && left > 0);
@@ -1087,6 +1161,7 @@ function practiceScreen(): HTMLElement {
     stage.append(
       howToHead(`<h2 class="mg-title">練習 ── ${MINIGAME_LABEL[kind]}</h2><span class="level">${levelStars(level)}</span>`, kind, () =>
         giveUpCover(area, "諦めました。「もう一度」で別の問題に挑戦できます。"),
+        true,
       ),
     );
     const actions = el(`<div class="practice-actions"><button class="again">もう一度</button><button class="others">ほかのゲームを選ぶ</button></div>`);
@@ -1188,7 +1263,7 @@ function mountStage(stage: HTMLElement) {
     case "minigame": {
       const area = el(`<div class="mg-area mg-${p.game}"></div>`);
       const gaveUp = state.gaveUpIds.includes(state.myId ?? "");
-      const canGiveUp = !gaveUp && !state.solvedRounds.has(p.round);
+      const canGiveUp = !gaveUp && !state.solvedRounds.has(p.round) && !p.briefing;
       stage.append(
         howToHead(
           `<h2 class="mg-title">捜査${p.round} ── ${MINIGAME_LABEL[p.game]}</h2><span class="level" title="難しさ">${levelStars(p.level)}</span>`,
@@ -1199,24 +1274,27 @@ function mountStage(stage: HTMLElement) {
                 giveUpCover(area, "諦めました。ほかの探偵を待っています…(得点なし。手がかりは時間切れと同じ扱い)");
               }
             : undefined,
+          !!state.solo,
         ),
       );
       stage.append(area);
       if (gaveUp) giveUpCover(area, "諦めました。ほかの探偵を待っています…");
       if (state.puzzle && state.puzzle.round === p.round) {
         const puzzle = state.puzzle.puzzle;
-        // 幕間の見出しが消えるのを待ってから 3・2・1
-        setTimeout(
-          () =>
-            startWithHowTo(area, p.game, () => {
-              if (!area.isConnected) return;
-              minigame = mountMinigame(area, puzzle, state.guests, (answer, elapsedMs) =>
-                state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
-              );
-              growToFit(area);
-            }, () => state.conn?.send({ t: "reading", round: p.round })),
-          900,
-        );
+        if (p.briefing) {
+          // 説明を読む時間(時間は進まない)。幕間の見出しが消えるのを待ってから出す
+          setTimeout(() => area.isConnected && briefingView(area, p.game), 900);
+        } else {
+          // 全員そろった。サーバーが決めた開始時刻に合わせて 3・2・1
+          const at = (p.startsAt ?? Date.now() + state.clockOffset) - state.clockOffset;
+          countdown(area, () => {
+            if (!area.isConnected) return;
+            minigame = mountMinigame(area, puzzle, state.guests, (answer, elapsedMs) =>
+              state.conn?.send({ t: "answer", round: p.round, answer, elapsedMs }),
+            );
+            growToFit(area);
+          }, at);
+        }
       } else {
         area.append(el(`<p class="muted">問題を受け取っています…</p>`));
       }
@@ -1261,6 +1339,8 @@ function updateStage() {
   if (lobby) lobby.replaceWith(lobbyScreen());
   const readyBar = app.querySelector<HTMLElement>(".ready-bar");
   if (readyBar) readyBar.replaceWith(readyBarEl());
+  const briefWait = app.querySelector<HTMLElement>(".brief-wait-text");
+  if (briefWait && !state.solo) briefWait.innerHTML = briefWaitText();
   if (askedListRef) {
     const n = el(askedListHtml());
     askedListRef.replaceWith(n);
