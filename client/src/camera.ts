@@ -1,5 +1,6 @@
 // 防犯カメラの記憶: 大広間の見取り図(目印はいつも同じ場所)に人物が立つ映像を覚え、
 // 消えたあとの質問に、顔・品の絵や見取り図のクリックで答える。映像は何度でも見直せる。
+import { pausableTimer } from "./pause";
 import {
   CAMERA_SPOT_LABEL,
   CAMERA_SPOTS,
@@ -156,13 +157,14 @@ export function camera(
     watch.hidden = false;
     ask.hidden = true;
     replay.hidden = true;
-    const startedAt = performance.now();
+    // 遊び方を開いて時間を止めている間(1人モード・練習)は、映像の時間も止める
+    let view = { elapsed: () => 0 };
     const show = () => {
-      count.textContent = `残り${Math.max(0, Math.ceil((p.viewMs - (performance.now() - startedAt)) / 1000))}秒`;
+      count.textContent = `残り${Math.max(0, Math.ceil((p.viewMs - view.elapsed()) / 1000))}秒`;
     };
     show();
     tick = setInterval(show, 200);
-    setTimeout(stop, p.viewMs);
+    view = pausableTimer(p.viewMs, stop);
   };
 
   /** 映像を消して質問へ */

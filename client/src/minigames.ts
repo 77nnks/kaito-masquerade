@@ -1,4 +1,5 @@
 // ミニゲームの画面。どれも「答えを送る → 正誤が返る」の形
+import { pausedMs } from "./pause";
 import {
   type CipherPuzzle,
   type FingerprintPuzzle,
@@ -26,7 +27,9 @@ type Submit = (answer: number | string, elapsedMs: number) => void;
 
 export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[], submit: Submit): MinigameView {
   const started = performance.now();
-  const send = (a: number | string) => submit(a, Math.round(performance.now() - started));
+  const pausedAtStart = pausedMs();
+  // 遊び方を開いて時間を止めていたぶんは、タイムに入れない
+  const send = (a: number | string) => submit(a, Math.round(performance.now() - started - (pausedMs() - pausedAtStart)));
   switch (puzzle.kind) {
     case "testimony":
       return testimony(root, puzzle, guests, send);

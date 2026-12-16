@@ -55,7 +55,9 @@ export interface Timings {
 }
 
 export const DEFAULT_TIMINGS: Timings = {
-  introMs: 45_000, // 開幕は予告状・招待客・捜査の流れの3ページを読む時間。全員が準備OKなら早めに進む
+  // 開幕は予告状・招待客・捜査の流れの3ページを読む時間。時計は出さず、全員が準備OKで進む。
+  // 人間が1人(1人モード)なら時間制限なし。2人以上のときだけ、席を外した人で止まらないよう、この時間で打ち切る
+  introMs: 180_000,
   minigameMs: 90_000,
   roundResultMs: 30_000, // 手がかりを教え合う時間。全員が準備OKなら早めに進む
   accusationMs: 90_000,
@@ -113,8 +115,10 @@ export function pickRounds(rng: Rng, all: MinigameKind[] = ALL_MINIGAMES): Minig
 }
 /** 最後の1人になったときの残り時間 */
 export const LAST_SPURT_MS = 20_000;
-/** 初めてのミニゲームで遊び方カードを読む人がいたら、そのラウンドの残り時間をこれだけ延ばす(1ラウンド1回) */
-export const HOWTO_EXTRA_MS = 20_000;
+/** ミニゲームの説明を読み終えて全員がそろってから、問題が開くまでの 3・2・1 */
+export const COUNTDOWN_MS = 3_000;
+/** 2人以上のとき、説明を読み終えない人がいても、この時間で打ち切って始める(席を外した人で止まらないように) */
+export const BRIEFING_MAX_MS = 120_000;
 const RANK_POINTS = [3, 2, 1, 0]; // ミニゲームの順位点(仮)
 const SCORE_CULPRIT = 10;
 const SCORE_TREASURE = 5;
@@ -176,8 +180,9 @@ export class Game {
   private cpuTimers: (() => void)[] = [];
   private cpuPlan: { cpu: Player; t: number; answer: number | string }[] = [];
   private flushing = false;
-  /** このラウンドで遊び方カードのぶん時間を延ばしたか */
-  private howtoExtended = false;
+  /** ミニゲームが始まった時刻(3・2・1 の後。CPUの解答時間はここから数える)と、一時停止を始めた時刻 */
+  private startedAt = 0;
+  private pausedAt: number | null = null;
   private rules: CaseRules = {};
 
   constructor(
@@ -337,8 +342,8 @@ export class Game {
       case "giveUp":
         this.onGiveUp(p, msg.round);
         break;
-      case "reading":
-        this.extendForHowTo(msg.round);
+      case "pause":
+        this.setPaused(p, !!msg.on);
         break;
       case "tip":
         this.sendTip(p, msg.to, msg.guestId);
@@ -364,7 +369,7 @@ export class Game {
         this.checkEarlyEnd();
         break;
       case "ready":
-        if (this.phase.kind !== "intro" && this.phase.kind !== "roundResult") return;
+        if (!this.waitsForReady()) return;
         this.ready.add(p.id);
         this.broadcastRoom();
         this.checkEarlyEnd();
@@ -383,8 +388,9 @@ export class Game {
     this.cpuTimers = [];
     this.phase = phase;
     this.ready.clear();
+    this.pausedAt = null;
     // CPUはいつでも準備OK
-    if (phase.kind === "intro" || phase.kind === "roundResult") this.cpus().forEach((p) => this.ready.add(p.id));
+    if (this.waitsForReady()) this.cpus().forEach((p) => this.ready.add(p.id));
     this.pendingNext = next;
     if (durationMs !== null && next) this.cancelTimer = this.io.setTimer(durationMs, next);
     this.broadcastRoom();
@@ -393,6 +399,18 @@ export class Game {
   /** 1人モードの事件ファイルの特別ルール(待合室でのみ変えられる) */
   setRules(rules: CaseRules) {
     if (this.phase.kind === "lobby") this.rules = { ...rules };
+  }
+
+  /** 「準備OK」を待つ画面か(開幕・ミニゲームの説明・捜査結果) */
+  private waitsForReady(): boolean {
+    const ph = this.phase;
+    return ph.kind === "intro" || ph.kind === "roundResult" || (ph.kind === "minigame" && !!ph.briefing);
+  }
+
+  /** つながっている人間が1人だけ(1人モード)なら、説明を読む時間に上限を付けない */
+  private readingCap(ms: number): number | null {
+    const humans = [...this.players.values()].filter((p) => p.connected && !p.cpu);
+    return humans.length <= 1 ? null : ms;
   }
 
   private get minigameMs(): number {
@@ -424,8 +442,8 @@ export class Game {
       p.clues = [notice];
       notice.clearsTreasure?.forEach((id) => p.knowledge.eliminatedTreasures.add(id));
     }
-    const endsAt = this.io.now() + this.timings.introMs;
-    this.setPhase({ kind: "intro", endsAt, notice: notice.text }, this.timings.introMs, () => this.startRound(1));
+    // 開幕は説明を読む画面なので時計を出さない(endsAt: 0)。全員が準備OKで進む
+    this.setPhase({ kind: "intro", endsAt: 0, notice: notice.text }, this.readingCap(this.timings.introMs), () => this.startRound(1));
     for (const p of this.players.values()) if (!p.cpu) this.send(p.id, { t: "clues", clues: p.clues });
     this.sendRole();
   }
@@ -447,14 +465,25 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.connected) this.send(p.id, { t: "puzzle", round, puzzle: gen.puzzle });
     }
-    const endsAt = this.io.now() + this.minigameMs;
-    this.setPhase(
-      { kind: "minigame", round, totalRounds: this.rounds.length, game, level, endsAt },
-      this.minigameMs,
-      () => this.endRound(),
-    );
+    // まず説明の画面(briefing)。時間はまだ進めない。全員が「始める」を押したら beginMinigame
     this.cpuPlan = [];
-    this.howtoExtended = false;
+    this.setPhase(
+      { kind: "minigame", round, totalRounds: this.rounds.length, game, level, endsAt: 0, briefing: true },
+      this.readingCap(BRIEFING_MAX_MS),
+      () => this.beginMinigame(),
+    );
+  }
+
+  /** 全員が説明を読み終えた。3・2・1 のあとに問題が開き、そこから制限時間が進む(全員同じサーバー時刻で始まる) */
+  private beginMinigame() {
+    const ph = this.phase;
+    if (ph.kind !== "minigame" || !ph.briefing) return;
+    const round = ph.round;
+    const gen = this.gen!;
+    const startsAt = this.io.now() + COUNTDOWN_MS;
+    this.startedAt = startsAt;
+    const { briefing: _b, ...rest } = ph;
+    this.setPhase({ ...rest, startsAt, endsAt: startsAt + this.minigameMs }, COUNTDOWN_MS + this.minigameMs, () => this.endRound());
     for (const cpu of this.cpus()) {
       // うまい探偵ほど速く、まちがえにくい。たまに時間切れになる
       const skill = cpu.cpu!.skill;
@@ -464,7 +493,7 @@ export class Game {
       const answer = gen.answer;
       if (t < this.minigameMs) {
         this.cpuPlan.push({ cpu, t, answer });
-        this.afterCpu(t, () => {
+        this.afterCpu(COUNTDOWN_MS + t, () => {
           this.onAnswer(cpu, round, answer, t);
         });
       }
@@ -472,7 +501,7 @@ export class Game {
   }
 
   private onAnswer(p: Player, round: number, given: number | string, elapsedMs: number) {
-    if (this.phase.kind !== "minigame" || this.phase.round !== round || this.answer === null) return;
+    if (this.phase.kind !== "minigame" || this.phase.briefing || this.phase.round !== round || this.answer === null) return;
     const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
     if (sub.solved || sub.gaveUp) return;
     const gen = this.gen;
@@ -497,7 +526,7 @@ export class Game {
 
   /** 諦める: 時間切れと同じ扱い(得点なし・うわさ話)。全員が解くか諦めると早く終わる */
   private onGiveUp(p: Player, round: number) {
-    if (this.phase.kind !== "minigame" || this.phase.round !== round) return;
+    if (this.phase.kind !== "minigame" || this.phase.briefing || this.phase.round !== round) return;
     const sub = this.submissions.get(p.id) ?? { solved: false, timeMs: Infinity, penaltyMs: 0 };
     if (sub.solved || sub.gaveUp) return;
     sub.gaveUp = true;
@@ -528,31 +557,50 @@ export class Game {
   }
 
   /**
-   * 遊び方カードを読んでいる人がいる。カードを閉じるまで問題が出ないので、
-   * 読んでいるうちに時間切れにならないよう、そのラウンドの締め切りを延ばす(1ラウンド1回)。
+   * 一時停止(遊び中に「遊び方」を開いたとき)。ほかの人を待たせないよう、人間が1人(1人モード)のときだけ。
+   * 止めている間は締め切りもCPUの解答も進まない。
    */
-  private extendForHowTo(round: number) {
+  private setPaused(p: Player, on: boolean) {
     const ph = this.phase;
-    if (ph.kind !== "minigame" || ph.round !== round || this.howtoExtended) return;
-    this.howtoExtended = true;
-    const endsAt = ph.endsAt + HOWTO_EXTRA_MS;
-    this.cancelTimer?.();
-    this.phase = { ...ph, endsAt };
-    this.cancelTimer = this.io.setTimer(endsAt - this.io.now(), () => this.endRound());
+    if (ph.kind !== "minigame" || ph.briefing || p.cpu || this.readingCap(1) !== null) return;
+    const now = this.io.now();
+    if (on) {
+      // 3・2・1 の間はまだ始まっていないので止めない
+      if (this.pausedAt !== null || now < this.startedAt || finished(this.submissions.get(p.id))) return;
+      this.pausedAt = now;
+      this.cancelTimer?.();
+      this.cancelTimer = null;
+      this.cpuTimers.forEach((c) => c());
+      this.cpuTimers = [];
+      this.phase = { ...ph, pausedLeft: Math.max(0, ph.endsAt - now) };
+    } else {
+      if (this.pausedAt === null) return;
+      const paused = now - this.pausedAt;
+      this.pausedAt = null;
+      this.startedAt += paused;
+      const left = ph.pausedLeft ?? Math.max(0, ph.endsAt - now);
+      const { pausedLeft: _p, ...rest } = ph;
+      this.phase = { ...rest, endsAt: now + left, ...(rest.startsAt ? { startsAt: rest.startsAt + paused } : {}) };
+      this.cancelTimer = this.io.setTimer(left, () => this.endRound());
+      const round = ph.round;
+      for (const { cpu, t, answer } of this.cpuPlan) {
+        if (finished(this.submissions.get(cpu.id))) continue;
+        this.afterCpu(Math.max(0, this.startedAt + t - now), () => this.onAnswer(cpu, round, answer, t));
+      }
+    }
     this.broadcastRoom();
   }
 
   /** 2人以上で、まだ解いていないのが1人だけになったら、残り時間を縮める(待つ人の退屈を減らす) */
   private maybeLastSpurt() {
     const ph = this.phase;
-    if (ph.kind !== "minigame" || ph.lastSpurt) return;
+    if (ph.kind !== "minigame" || ph.lastSpurt || ph.pausedLeft !== undefined) return;
     const active = [...this.players.values()].filter((p) => p.connected);
     if (active.length < 2) return;
     const left = active.filter((p) => !finished(this.submissions.get(p.id)));
     if (left.length !== 1 || left[0].cpu) return;
     const remain = ph.endsAt - this.io.now();
-    // 遊び方カードを読んでいる人がいたラウンドは、読む時間のぶん長めに残す
-    const spurt = LAST_SPURT_MS + (this.howtoExtended ? HOWTO_EXTRA_MS : 0);
+    const spurt = LAST_SPURT_MS;
     if (remain <= spurt) return;
     this.cancelTimer?.();
     this.phase = { ...ph, endsAt: this.io.now() + spurt, lastSpurt: true };
@@ -564,7 +612,9 @@ export class Game {
     const active = [...this.players.values()].filter((p) => p.connected);
     if (active.length === 0) return;
     if (this.fastForwardCpus()) return;
-    if (this.phase.kind === "minigame" && active.every((p) => finished(this.submissions.get(p.id)))) this.endRound();
+    if (this.phase.kind === "minigame" && this.phase.briefing) {
+      if (active.every((p) => this.ready.has(p.id))) this.pendingNext?.();
+    } else if (this.phase.kind === "minigame" && active.every((p) => finished(this.submissions.get(p.id)))) this.endRound();
     else if (this.phase.kind === "accusation" && active.every((p) => this.accusations.has(p.id))) this.finish();
     else if (
       (this.phase.kind === "intro" || this.phase.kind === "roundResult") &&
@@ -938,6 +988,7 @@ export class Game {
       accusations: this.accusations,
       rounds: this.rounds,
       clues: (id: string) => this.players.get(id)?.clues ?? [],
+      humans: () => [...this.players.values()].filter((p) => p.connected && !p.cpu).map((p) => p.id),
     };
   }
 }

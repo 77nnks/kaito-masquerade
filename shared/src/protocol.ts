@@ -7,7 +7,7 @@
  * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
@@ -337,8 +337,10 @@ export const LEVEL_SCHEDULE: Record<Difficulty, Level[]> = {
 
 export type Phase =
   | { kind: "lobby" }
-  | { kind: "intro"; endsAt: number; notice: string }
-  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean }
+  | { kind: "intro"; endsAt: number; notice: string } // endsAt: 0 = 時計を出さない(説明を読む画面)
+  // minigame: briefing のあいだは説明を読む時間で、時間は進まない(endsAt: 0)。全員が「始める」を押すと
+  // startsAt(3・2・1 が終わって問題が開くサーバー時刻)と endsAt が決まる。pausedLeft があるときは一時停止中(1人モードのみ)
+  | { kind: "minigame"; round: number; totalRounds: number; game: MinigameKind; level: Level; endsAt: number; lastSpurt?: boolean; briefing?: boolean; startsAt?: number; pausedLeft?: number }
   | { kind: "roundResult"; round: number; totalRounds: number; endsAt: number; nextPick?: NextPick; asked?: AskedQuestion[] }
   | { kind: "accusation"; endsAt: number }
   | { kind: "finale" };
@@ -433,10 +435,10 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; avatar?: number; title?: string; protocol?: number } // protocol: PROTOCOL_VERSION(古いアプリは送らない)
   | { t: "start"; difficulty?: Difficulty }
   | { t: "settings"; difficulty?: Difficulty; insider?: boolean } // 部屋主が難しさ・内通者モードを選ぶ(待合室のみ)
-  | { t: "ready" } // 開幕・捜査結果の画面で「次へ進んでよい」
+  | { t: "ready" } // 開幕・ミニゲームの説明・捜査結果の画面で「次へ進んでよい」
   | { t: "answer"; round: number; answer: number | string; elapsedMs: number }
   | { t: "giveUp"; round: number } // ミニゲームを諦める(時間切れと同じ扱い: 得点なし・うわさ話。全員が解くか諦めると早く終わる)
-  | { t: "reading"; round: number } // 初めてのミニゲームで遊び方カードを開いた(サーバーがそのラウンドの時間を延ばす)
+  | { t: "pause"; on: boolean } // 遊び中に「遊び方」を開いている間、時間を止める(人間が1人のときだけ効く)
   | { t: "askCard"; round: number; index: number } // 捜査結果の画面で、質問カードを1枚選ぶ
   | { t: "pickNext"; round: number; game: MinigameKind } // 点数がいちばん低い探偵が、次の捜査を2つから選ぶ
   | { t: "tip"; to: string; guestId: number } // 捜査結果の画面で、ほかの探偵に「○○は怪盗ではない」とメモを渡す(嘘でもよい)

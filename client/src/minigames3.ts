@@ -1,4 +1,5 @@
 // 絵で解くミニゲーム4本の画面(展示室の間違い探し・消えた品・宝石の鑑定・破れた肖像画)
+import { pausableTimer } from "./pause";
 import {
   type GemParams,
   type GemsPuzzle,
@@ -105,9 +106,10 @@ export function missing(root: HTMLElement, p: MissingPuzzle, send: (a: string) =
   const picked = new Set<number>();
   let done = false;
   const st = status(root, "時間が来ると、品が消えた後の棚に変わります。");
-  const started = performance.now();
+  // 遊び方を開いて時間を止めている間(1人モード・練習)は、覚える時間も止める
+  let view = { elapsed: () => 0 };
   const tick = setInterval(() => {
-    const left = Math.max(0, Math.ceil((p.viewMs - (performance.now() - started)) / 1000));
+    const left = Math.max(0, Math.ceil((p.viewMs - view.elapsed()) / 1000));
     timerLine.textContent = `棚を覚えよう… あと${left}秒`;
   }, 200);
   const submit = el(`<button class="primary">この品が消えた</button>`) as HTMLButtonElement;
@@ -116,7 +118,7 @@ export function missing(root: HTMLElement, p: MissingPuzzle, send: (a: string) =
     opts.querySelectorAll<HTMLElement>(".missing-opt").forEach((b) => b.classList.toggle("marked", picked.has(Number(b.dataset.i))));
     submit.disabled = done || picked.size !== p.count;
   };
-  setTimeout(() => {
+  view = pausableTimer(p.viewMs, () => {
     clearInterval(tick);
     if (!stage.isConnected) return;
     sfx("phase");
@@ -135,7 +137,7 @@ export function missing(root: HTMLElement, p: MissingPuzzle, send: (a: string) =
     stage.append(el(`<p class="missing-timer">消えたのはどれ?</p>`), opts, submit);
     st.note(`消えた品を${p.count}つ選んで「この品が消えた」。まちがえると5秒加算されます。`);
     render();
-  }, p.viewMs);
+  });
   submit.addEventListener("click", () => send([...picked].sort((x, y) => x - y).join(",")));
   return {
     onResult(correct, penalty) {

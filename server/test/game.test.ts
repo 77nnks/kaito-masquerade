@@ -28,7 +28,7 @@ import {
   rotateMask,
 } from "../src/game/minigames2";
 import { SYMMETRIC_KINDS, _sameItem, checkJigsaw, gemKey, generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "../src/game/minigames3";
-import { ALL_MINIGAMES, EASY_START, HOWTO_EXTRA_MS, LAST_SPURT_MS, TEXT_MINIGAMES, pickRounds } from "../src/game/game";
+import { ALL_MINIGAMES, BRIEFING_MAX_MS, COUNTDOWN_MS, EASY_START, LAST_SPURT_MS, TEXT_MINIGAMES, pickRounds } from "../src/game/game";
 import { Game, type Timings } from "../src/game/game";
 import {
   _factsConsistent,
@@ -667,7 +667,11 @@ describe("絵で解くミニゲーム", () => {
 
 // ---- ゲーム全体の流れ(タイマーは手動で進める) ----
 
-function setup(timings?: Partial<Timings>, seed = 42) {
+/**
+ * autoBrief: ミニゲームの説明(briefing)で、人間全員がすぐ「始める」を押したことにする。
+ * 説明の流れそのものを調べるテストでは false にする
+ */
+function setup(timings?: Partial<Timings>, seed = 42, autoBrief = true) {
   const inbox = new Map<string, ServerMsg[]>();
   let now = 1_000_000;
   // 複数のタイマーを時刻順に持つ(CPUの行動もタイマーで動く)
@@ -690,6 +694,16 @@ function setup(timings?: Partial<Timings>, seed = 42) {
     },
     { introMs: 1000, minigameMs: 60_000, roundResultMs: 1000, accusationMs: 30_000, wrongPenaltyMs: 5000, ...timings },
   );
+  const handle = game.handle.bind(game);
+  const skipBriefing = () => {
+    const ph = game._debug.phase;
+    if (!autoBrief || ph.kind !== "minigame" || !ph.briefing) return;
+    for (const id of game._debug.humans()) handle(id, { t: "ready" });
+  };
+  game.handle = (id, msg) => {
+    handle(id, msg);
+    skipBriefing();
+  };
   /** 一番早いタイマーを1つ進める */
   const advance = () => {
     timers.sort((a, b) => a.at - b.at);
@@ -697,10 +711,14 @@ function setup(timings?: Partial<Timings>, seed = 42) {
     if (!t) throw new Error("タイマーがありません");
     now = t.at;
     t.fn();
+    skipBriefing();
   };
   const last = <T extends ServerMsg["t"]>(id: string, t: T) =>
     [...(inbox.get(id) ?? [])].reverse().find((m) => m.t === t) as Extract<ServerMsg, { t: T }> | undefined;
-  return { game, advance, last, inbox };
+  const wait = (ms: number) => {
+    now += ms;
+  };
+  return { game, advance, last, inbox, wait, timerCount: () => timers.length };
 }
 
 describe("ゲームの進行", () => {
@@ -941,27 +959,118 @@ describe("ゲームの進行", () => {
     expect(LAST_SPURT_MS).toBe(20_000);
   });
 
-  it("遊び方カードを読む人がいると、そのラウンドの締め切りが1回だけ延びる", () => {
-    const { game, advance } = setup({ minigameMs: 90_000 });
+  it("ミニゲームの説明を読んでいる間は時間が進まず、全員が始めると同じ時刻から数え始める", () => {
+    const { game, advance, last, wait } = setup({ minigameMs: 90_000 }, 42, false);
     const a = game.join("のん") as string;
     const b = game.join("友達") as string;
     game.handle(a, { t: "start" });
+    game.handle(a, { t: "ready" });
+    game.handle(b, { t: "ready" });
+    const ph0 = game._debug.phase;
+    expect(ph0).toMatchObject({ kind: "minigame", round: 1, briefing: true, endsAt: 0 });
+    // 説明中は答えも諦めも受け付けない
+    game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1000 });
+    game.handle(a, { t: "giveUp", round: 1 });
+    expect(last(a, "answerResult")).toBeUndefined();
+    expect(last(a, "room")?.gaveUpIds).toEqual([]);
+    // 1人が読み終えても、もう1人を待つ(どれだけ読んでいても時間は減らない)
+    wait(60_000);
+    game.handle(a, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ briefing: true });
+    expect(last(b, "room")?.readyIds).toEqual([a]);
+    wait(30_000);
+    game.handle(b, { t: "ready" });
+    const ph = game._debug.phase;
+    if (ph.kind !== "minigame") throw new Error("minigameではない");
+    expect(ph.briefing).toBeUndefined();
+    // 3・2・1 のあとに問題が開き、そこから90秒
+    const now = last(a, "room")!.serverTime;
+    expect(ph.startsAt).toBe(now + COUNTDOWN_MS);
+    expect(ph.endsAt).toBe(now + COUNTDOWN_MS + 90_000);
+    expect(last(b, "room")?.phase).toMatchObject({ startsAt: ph.startsAt, endsAt: ph.endsAt });
+    advance(); // 時間切れ
+    expect(game._debug.phase.kind).toBe("roundResult");
+  });
+
+  it("2人以上で読み終えない人がいても、説明は2分で打ち切って始まる", () => {
+    const { game, advance } = setup({}, 42, false);
+    const a = game.join("のん") as string;
+    game.join("友達");
+    game.handle(a, { t: "start" });
+    advance(); // 開幕も打ち切りあり
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", briefing: true });
+    game.handle(a, { t: "ready" });
     advance();
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", round: 1 });
+    expect((game._debug.phase as { briefing?: boolean }).briefing).toBeUndefined();
+    expect(BRIEFING_MAX_MS).toBe(120_000);
+  });
+
+  it("1人モード: 開幕とミニゲームの説明は時間制限なし。CPUは始まってから解き始める", () => {
+    const { game, advance, timerCount, last } = setup({}, 42, false);
+    const me = game.join("のん") as string;
+    game.addCpu("ミナト", 0.3);
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    expect(game._debug.phase).toMatchObject({ kind: "intro", endsAt: 0 });
+    expect(timerCount()).toBe(0);
+    game.handle(me, { t: "ready" });
+    expect(game._debug.phase).toMatchObject({ kind: "minigame", briefing: true });
+    expect(timerCount()).toBe(0); // 読んでいる間は何も進まない
+    game.handle(me, { t: "ready" });
+    const ph = game._debug.phase;
+    if (ph.kind !== "minigame") throw new Error("minigameではない");
+    while (game._debug.phase.kind === "minigame") advance();
+    // CPUの時間は 3・2・1 のあとから数えた値
+    const res = last(me, "roundResult")!;
+    for (const r of res.ranking.filter((x) => x.solved)) expect(r.timeMs).toBeLessThan(60_000);
+  });
+
+  it("1人モード: 遊び中に遊び方を開いている間は時間もCPUも止まる", () => {
+    const { game, advance, wait, timerCount } = setup({ minigameMs: 90_000 });
+    const me = game.join("のん") as string;
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
     const ph0 = game._debug.phase;
     if (ph0.kind !== "minigame") throw new Error("minigameではない");
-    game.handle(a, { t: "reading", round: 1 });
-    game.handle(b, { t: "reading", round: 1 }); // 2回目は延びない
+    wait(10_000);
+    game.handle(me, { t: "pause", on: true });
+    expect(game._debug.phase).toMatchObject({ pausedLeft: ph0.endsAt - (ph0.startsAt! - COUNTDOWN_MS) - 10_000 });
+    expect(timerCount()).toBe(0);
+    wait(600_000); // 10分止めていても
+    game.handle(me, { t: "pause", on: false });
     const ph1 = game._debug.phase;
     if (ph1.kind !== "minigame") throw new Error("minigameではない");
-    expect(ph1.endsAt).toBe(ph0.endsAt + HOWTO_EXTRA_MS);
-    // もう1人が解いても、読んでいる人のぶん長めに残る
-    game.handle(b, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 3000 });
-    const ph2 = game._debug.phase;
-    if (ph2.kind !== "minigame") throw new Error("minigameではない");
-    expect(ph2.lastSpurt).toBe(true);
-    expect(ph2.endsAt).toBe(ph0.endsAt - 90_000 + LAST_SPURT_MS + HOWTO_EXTRA_MS);
-    advance();
+    expect(ph1.pausedLeft).toBeUndefined();
+    expect(ph1.endsAt).toBe(ph0.endsAt + 600_000);
+    expect(ph1.startsAt).toBe(ph0.startsAt! + 600_000);
+    expect(timerCount()).toBeGreaterThan(0);
+    while (game._debug.phase.kind === "minigame") advance();
     expect(game._debug.phase.kind).toBe("roundResult");
+  });
+
+  it("1人モード: 3・2・1 の間は一時停止できない", () => {
+    const { game } = setup({ minigameMs: 90_000 });
+    const me = game.join("のん") as string;
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
+    const ph0 = game._debug.phase;
+    game.handle(me, { t: "pause", on: true });
+    expect(game._debug.phase).toEqual(ph0);
+  });
+
+  it("2人以上のときは一時停止できない", () => {
+    const { game } = setup({ minigameMs: 90_000 });
+    const a = game.join("のん") as string;
+    game.join("友達");
+    game.handle(a, { t: "start" });
+    game.handle(a, { t: "ready" });
+    game._debug.humans().forEach((id) => game.handle(id, { t: "ready" }));
+    const ph0 = game._debug.phase;
+    game.handle(a, { t: "pause", on: true });
+    expect(game._debug.phase).toEqual(ph0);
   });
 
   it("練習の事件は、時間切れでもうわさ話(嘘のある手がかり)にならない", () => {
@@ -970,7 +1079,7 @@ describe("ゲームの進行", () => {
     const a = game.join("のん") as string;
     game.addCpu("ミナト", 0.25);
     game.handle(a, { t: "start" });
-    advance(); // intro → round 1
+    game.handle(a, { t: "ready" }); // 1人モードの開幕は時間制限なし
     for (let r = 1; r <= 4; r++) {
       while (game._debug.phase.kind === "minigame") advance(); // 人間は解かない(時間切れ)
       expect(last(a, "roundResult")?.ranking.find((x) => x.playerId === a)?.clueKind).not.toBe("rumor");
@@ -1022,7 +1131,7 @@ describe("質問カードの進行", () => {
     const a = game.join("のん") as string;
     const cpu = game.addCpu("ミナト", 1)!;
     game.handle(a, { t: "start" });
-    advance();
+    game.handle(a, { t: "ready" }); // 1人モードの開幕は時間制限なし
     game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1 });
     // CPU は早送りで2位以下
     const res = last(a, "roundResult")!;
@@ -1146,7 +1255,7 @@ describe("ミニゲームに出る招待客と現場の手がかり", () => {
     game.addCpu("ミナト", 1);
     game.addCpu("ハリス", 1);
     game.handle(me, { t: "start" });
-    advance();
+    game.handle(me, { t: "ready" }); // 1人モードの開幕は時間制限なし
     while (game._debug.phase.kind === "minigame") advance(); // 人間は時間切れ、CPUが解く
     const ph = last(me, "room")!.phase;
     if (ph.kind !== "roundResult") throw new Error("結果ではない");
@@ -1217,7 +1326,7 @@ describe("次の捜査を選ぶ", () => {
     const a = game.join("のん") as string;
     game.addCpu("ミナト", 0);
     game.handle(a, { t: "start" });
-    advance();
+    game.handle(a, { t: "ready" }); // 1人モードの開幕は時間制限なし
     game.handle(a, { t: "answer", round: 1, answer: game._debug.answer!, elapsedMs: 1 });
     while (game._debug.phase.kind === "minigame") advance();
     const ph = game._debug.phase;
@@ -1354,17 +1463,17 @@ describe("事件ファイルの特別ルール", () => {
 
   it("絵だけの事件では文章のミニゲームが出ず、制限時間も事件どおりになる", () => {
     for (let i = 0; i < 20; i++) {
-      const { game, advance } = setup();
+      const { game } = setup();
       const a = game.join("のん") as string;
       game.setRules({ pictureOnly: true, minigameMs: 60_000 });
       game.handle(a, { t: "start" });
       const rounds = game._debug.rounds;
       expect(rounds).toHaveLength(4);
       for (const r of rounds) expect(TEXT_MINIGAMES).not.toContain(r);
-      advance();
+      game.handle(a, { t: "ready" }); // 1人モードの開幕は時間制限なし
       const ph = game._debug.phase;
       if (ph.kind !== "minigame") throw new Error("minigameではない");
-      expect(ph.endsAt).toBe(1_000_000 + 1000 + 60_000); // 開幕1秒の後、60秒
+      expect(ph.endsAt).toBe(1_000_000 + COUNTDOWN_MS + 60_000); // 説明を読み終えて 3・2・1 の後、60秒
     }
   });
 });
