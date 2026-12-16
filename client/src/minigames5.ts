@@ -116,9 +116,12 @@ export function dance(root: HTMLElement, p: DancePuzzle, send: (a: string) => vo
     floor.classList.toggle("watching", watching);
     replay.disabled = watching || done;
   };
-  const flash = (i: number, cls: string, ms: number) => {
+  // 見せている光は、遊び方を開いて時間を止めている間も消さない(pausableTimer)
+  const flash = (i: number, cls: string, ms: number, pausable = false) => {
     tiles[i].classList.add(cls);
-    setTimeout(() => tiles[i].classList.remove(cls), ms);
+    const off = () => tiles[i].classList.remove(cls);
+    if (pausable) pausableTimer(ms, off);
+    else setTimeout(off, ms);
   };
   // 光らせる。遊び方を開いて時間を止めている間(1人モード・練習)は、見せる時間も止める
   const show = () => {
@@ -135,7 +138,7 @@ export function dance(root: HTMLElement, p: DancePuzzle, send: (a: string) => vo
         return;
       }
       sfx("tick");
-      flash(p.steps[k], "lit", p.stepMs * 0.7);
+      flash(p.steps[k], "lit", p.stepMs * 0.7, true);
       k++;
       pausableTimer(p.stepMs, next);
     };
