@@ -1050,6 +1050,17 @@ describe("ゲームの進行", () => {
     expect(game._debug.phase.kind).toBe("roundResult");
   });
 
+  it("1人モード: 3・2・1 の間は一時停止できない", () => {
+    const { game } = setup({ minigameMs: 90_000 });
+    const me = game.join("のん") as string;
+    game.addCpu("ヴェラ", 0.9);
+    game.handle(me, { t: "start" });
+    game.handle(me, { t: "ready" });
+    const ph0 = game._debug.phase;
+    game.handle(me, { t: "pause", on: true });
+    expect(game._debug.phase).toEqual(ph0);
+  });
+
   it("2人以上のときは一時停止できない", () => {
     const { game } = setup({ minigameMs: 90_000 });
     const a = game.join("のん") as string;

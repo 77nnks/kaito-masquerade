@@ -555,7 +555,8 @@ function howToHead(inner: string, kind: MinigameKind, onGiveUp?: () => void, can
   head.querySelector(".howto-btn")!.addEventListener("click", () => {
     if (document.querySelector(".howto-overlay")) return;
     // 1人モードと練習は、読んでいる間は時間を止める(オンラインはほかの人がいるので止めない)
-    const pause = canPause && !(state.phase.kind === "minigame" && state.phase.briefing);
+    // 説明中・3・2・1 の間はまだ時間が進んでいないので止めない(問題が開いてから)
+    const pause = canPause && !(state.phase.kind === "minigame" && state.phase.briefing) && !document.querySelector(".mg-area.counting");
     const ov = el(`<div class="howto-overlay"></div>`);
     const close = () => {
       ov.remove();

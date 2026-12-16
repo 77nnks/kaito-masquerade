@@ -22,3 +22,20 @@ export function pausedMs(): number {
 export function isPaused(): boolean {
   return since !== null;
 }
+
+/**
+ * 止めていた時間を除いて ms たったら fn を呼ぶ(覚える時間など、ミニゲームの中の時計用)。
+ * 戻り値の elapsed() は、止めていた時間を除いた経過時間
+ */
+export function pausableTimer(ms: number, fn: () => void): { elapsed: () => number } {
+  const start = performance.now();
+  const p0 = pausedMs();
+  const elapsed = () => performance.now() - start - (pausedMs() - p0);
+  const check = () => {
+    const left = ms - elapsed();
+    if (left <= 0) fn();
+    else setTimeout(check, Math.min(left, 200));
+  };
+  setTimeout(check, Math.min(ms, 200));
+  return { elapsed };
+}

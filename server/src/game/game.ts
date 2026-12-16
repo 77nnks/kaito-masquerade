@@ -565,7 +565,8 @@ export class Game {
     if (ph.kind !== "minigame" || ph.briefing || p.cpu || this.readingCap(1) !== null) return;
     const now = this.io.now();
     if (on) {
-      if (this.pausedAt !== null || finished(this.submissions.get(p.id))) return;
+      // 3・2・1 の間はまだ始まっていないので止めない
+      if (this.pausedAt !== null || now < this.startedAt || finished(this.submissions.get(p.id))) return;
       this.pausedAt = now;
       this.cancelTimer?.();
       this.cancelTimer = null;
