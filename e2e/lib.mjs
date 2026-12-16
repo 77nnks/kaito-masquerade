@@ -16,7 +16,7 @@ export async function openBrowser() {
 }
 
 /** 遊び方カードを出すミニゲームの一覧(client/src/howto.ts を見る代わりに、ここでは全部まとめて「見た」にする) */
-export const ALL_KINDS = ["testimony", "fingerprint", "cipher", "camera", "safe", "footprints", "wiring", "seating", "clock", "password", "spotdiff", "missing", "gems", "jigsaw", "shadow", "perfume"];
+export const ALL_KINDS = ["testimony", "fingerprint", "cipher", "camera", "safe", "footprints", "wiring", "seating", "clock", "password", "spotdiff", "missing", "gems", "jigsaw", "shadow", "perfume", "seal", "dance", "coins"];
 
 /**
  * 別々の人として新しいページを作る。画面上のエラーは errs に集める。

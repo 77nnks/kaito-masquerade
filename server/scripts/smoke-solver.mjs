@@ -139,6 +139,18 @@ export function solve(puzzle, tried, history = []) {
       .join(",");
   }
   if (puzzle.kind === "perfume") return solvePerfume(puzzle);
+  if (puzzle.kind === "seal") {
+    // 指輪を左右反転して回すと封蝋と同じになるものを選ぶ
+    const n = puzzle.size;
+    const rot = (c) => c.map((_, i) => c[(n - 1 - (i % n)) * n + Math.floor(i / n)]);
+    const flip = (c) => c.map((_, i) => c[Math.floor(i / n) * n + (n - 1 - (i % n))]);
+    const rots = [];
+    let x = puzzle.seal.cells;
+    for (let k = 0; k < 4; k++, x = rot(x)) rots.push(x.join(""));
+    return puzzle.rings.findIndex((r) => rots.includes(flip(r.cells).join("")));
+  }
+  if (puzzle.kind === "dance") return (puzzle.reverse ? [...puzzle.steps].reverse() : puzzle.steps).join("-");
+  if (puzzle.kind === "coins") return puzzle.coins.filter((c) => !c.fake).reduce((s, c) => s + puzzle.values[c.type], 0);
   if (puzzle.kind === "camera") {
     // 映像(scene)から各質問の答えを引く
     return puzzle.questions

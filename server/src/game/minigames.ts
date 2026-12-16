@@ -19,6 +19,7 @@ import {
 import { generateClock, generatePassword, generateSeating, generateWiring } from "./minigames2";
 import { generateGems, generateJigsaw, generateMissing, generateSpotDiff } from "./minigames3";
 import { generatePerfume, generateShadow } from "./minigames4";
+import { generateCoins, generateDance, generateSeal } from "./minigames5";
 import { type Rng, pick, randInt, shuffle } from "./rng";
 
 export interface Generated<P> {
@@ -534,6 +535,12 @@ export function generatePuzzle(game: MinigameKind, rng: Rng, guests: Guest[], le
       return generateShadow(rng, level);
     case "perfume":
       return generatePerfume(rng, level);
+    case "seal":
+      return generateSeal(rng, level);
+    case "dance":
+      return generateDance(rng, level);
+    case "coins":
+      return generateCoins(rng, level);
   }
 }
 

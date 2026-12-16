@@ -192,6 +192,42 @@ async function solveNew(p, solved) {
     await p.click(".mg-area button.primary");
     return true;
   }
+  if (await p.$(".seal-stage")) {
+    const i = await p.evaluate(() => {
+      const wax = document.querySelector(".seal-wax").dataset.cells.split("").map(Number);
+      const n = Math.round(Math.sqrt(wax.length));
+      const rot = (c) => c.map((_, i) => c[(n - 1 - (i % n)) * n + Math.floor(i / n)]);
+      const flip = (c) => c.map((_, i) => c[Math.floor(i / n) * n + (n - 1 - (i % n))]);
+      const rots = [];
+      let x = wax;
+      for (let k = 0; k < 4; k++, x = rot(x)) rots.push(x.join(""));
+      return [...document.querySelectorAll(".seal-ring")].findIndex((b) => rots.includes(flip(b.dataset.cells.split("").map(Number)).join("")));
+    });
+    await p.click(`.seal-ring[data-i="${i}"]`);
+    return true;
+  }
+  if (await p.$(".dance-floor")) {
+    // 最初の光り方を見逃しても解けるよう、光り終わってから「もう一度見る」で順番を記録する
+    await p.waitForSelector(".dance-replay:not([disabled])", { timeout: 30000 });
+    await p.evaluate(() => {
+      window.__danceSeen = [];
+      new MutationObserver((ms) => {
+        for (const m of ms) if (m.target.classList.contains("lit") && m.oldValue && !m.oldValue.includes("lit")) window.__danceSeen.push(Number(m.target.dataset.i));
+      }).observe(document.querySelector(".dance-floor"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    });
+    await p.click(".dance-replay");
+    await p.waitForTimeout(300);
+    await p.waitForSelector(".dance-replay:not([disabled])", { timeout: 30000 });
+    const { seen, reverse } = await p.evaluate(() => ({ seen: window.__danceSeen, reverse: document.querySelector(".mg-intro").textContent.includes("逆の順番") }));
+    for (const i of reverse ? [...seen].reverse() : seen) await p.click(`.dance-tile[data-i="${i}"]`);
+    return true;
+  }
+  if (await p.$(".coin-table")) {
+    const total = await p.$$eval(".coin", (cs) => cs.reduce((s, c) => s + Number(c.dataset.v), 0));
+    await p.fill(".coin-input", String(total));
+    await p.click(".coin-form button.primary");
+    return true;
+  }
   return false;
 }
 
