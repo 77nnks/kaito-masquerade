@@ -82,14 +82,17 @@ export const ALL_MINIGAMES: MinigameKind[] = [
   "jigsaw",
   "shadow",
   "perfume",
+  "seal",
+  "dance",
+  "coins",
 ];
-export const ROUNDS_PER_GAME = 4; // 16本の中から毎回ちがう4本を選ぶ
+export const ROUNDS_PER_GAME = 4; // 19本の中から毎回ちがう4本を選ぶ
 /** 文章を読んで解くミニゲーム。1ゲームに1本までにする */
 export const TEXT_MINIGAMES: MinigameKind[] = ["testimony", "seating", "clock", "cipher"];
 
 /** 4本を選ぶ。文章を読むものは1本まで */
 /** 捜査1に出してよい、ルールが一目で分かるミニゲーム */
-export const EASY_START: MinigameKind[] = ["gems", "shadow", "spotdiff", "missing", "fingerprint", "footprints"];
+export const EASY_START: MinigameKind[] = ["gems", "shadow", "spotdiff", "missing", "fingerprint", "footprints", "dance", "coins"];
 
 export function pickRounds(rng: Rng, all: MinigameKind[] = ALL_MINIGAMES): MinigameKind[] {
   const out: MinigameKind[] = [];

@@ -18,6 +18,7 @@ import { guestFace } from "./guests";
 import { clock, password, seating, wiring } from "./minigames2";
 import { gems, jigsaw, missing, spotdiff } from "./minigames3";
 import { perfume, shadow } from "./minigames4";
+import { coins, dance, seal } from "./minigames5";
 
 export interface MinigameView {
   onResult(correct: boolean, penaltyMs: number, feedback?: { hit: number; blow: number }): void;
@@ -63,6 +64,12 @@ export function mountMinigame(root: HTMLElement, puzzle: Puzzle, guests: Guest[]
       return shadow(root, puzzle, send);
     case "perfume":
       return perfume(root, puzzle, send);
+    case "seal":
+      return seal(root, puzzle, send);
+    case "dance":
+      return dance(root, puzzle, send);
+    case "coins":
+      return coins(root, puzzle, send);
   }
 }
 

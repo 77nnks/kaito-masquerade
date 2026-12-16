@@ -25,6 +25,7 @@ server/                  Cloudflare Worker と Durable Object
   src/game/minigames2.ts 追加の4種類(配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉)
   src/game/minigames3.ts 絵で解く4種類(展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画)
   src/game/minigames4.ts 影絵合わせ / 香水の調合
+  src/game/minigames5.ts 脳トレ3種類(封蝋の印章 / ダンスの足取り / 金貨の勘定)
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2人の通しプレイを自動で行う確認用
   scripts/smoke-solver.mjs  通信テスト用の自動解答。全種目を★1～3でテスト
@@ -36,6 +37,7 @@ client/                  Tauri アプリ
   src/minigames2.ts      配電盤の修理 / 席次表の推理 / 時計塔の針 / 怪盗の合言葉
   src/minigames3.ts      展示室の間違い探し / 消えた品 / 宝石の鑑定 / 破れた肖像画
   src/minigames4.ts      影絵合わせ / 香水の調合
+  src/minigames5.ts      封蝋の印章 / ダンスの足取り / 金貨の勘定
   src/avatars.ts         探偵の顔(8種類)
   src/achievements.ts    実績の判定と記録(localStorage)
   src/items.ts           絵で解くミニゲームの品・宝石・肖像画の絵(パラメータから描く)
@@ -96,7 +98,7 @@ npm run typecheck
 
 試作に入っているもの: 部屋の作成と参加(4文字コード)、招待客8人と犯人の自動生成、ミニゲーム16種類(毎回4本を選んで4ラウンド、難しさ3段階)と順位に応じた手がかり配布、告発と得点発表、切断時の再接続、準備OKで次へ進む、1人モード(事件ファイル5件、のちに10件)。
 
-その後、予告状・正体を明かす演出・CPUのつぶやき・幕間の出来事・早期告発・メモ渡し・内通者モード・ミニゲームの練習・探偵の顔・実績と称号・ミニゲーム2本(計16本)・事件ファイル6〜10を追加。
+その後、予告状・正体を明かす演出・CPUのつぶやき・幕間の出来事・早期告発・メモ渡し・内通者モード・ミニゲームの練習・探偵の顔・実績と称号・ミニゲーム2本(計16本)・事件ファイル6〜10を追加。さらに脳トレのミニゲーム3本(封蝋の印章・ダンスの足取り・金貨の勘定、計19本)を追加。
 
 絵や効果音を画像生成・録音に差し替える手順とプロンプトは `docs/art-prompts.md` にあります。
 
@@ -107,7 +109,7 @@ npm run typecheck
 ```sh
 npm run dev:server & npm run dev:client &
 node e2e/run.mjs            # navigation / settings / solo / multiplayer / practice を全部
-node e2e/run.mjs practice   # 練習の全16種目を1つずつ解く(クライアントだけで実行可)
+node e2e/run.mjs practice   # 練習の全19種目を1つずつ解く(クライアントだけで実行可)
 ```
 
 本編の抽選とは別に、練習の一覧と `e2e/lib.mjs` の `ALL_KINDS` の一致を確認し、各種目で正解時の記録が出るまで操作します。失敗した種目の画面は `e2e/out/practice-種目名-failed.png` に残ります。種目の追加時は `e2e/solvers.mjs` と `server/scripts/smoke-solver.mjs` も合わせて更新してください。

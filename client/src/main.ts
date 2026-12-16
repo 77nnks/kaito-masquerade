@@ -155,6 +155,9 @@ const MINIGAME_ROOM: Record<MinigameKind, Room> = {
   jigsaw: "library",
   shadow: "ballroom",
   perfume: "study",
+  seal: "library",
+  dance: "ballroom",
+  coins: "vault",
 };
 
 function roomFor(): Room {
@@ -433,6 +436,9 @@ const MINIGAME_BRIEF: Record<MinigameKind, string> = {
   jigsaw: "破られた肖像画の破片を、元の場所と向きに戻せ",
   shadow: "壁の影絵から、影を作っている品を見破れ",
   perfume: "見本と同じ色になるよう、香水を調合せよ",
+  seal: "左右反対に残る封蝋の跡から、押した指輪を見抜け",
+  dance: "光ったタイルの順番を覚えて、同じ足取りで踏め",
+  coins: "ばらまかれた硬貨の合計を、偽金貨に惑わされず数えよ",
 };
 
 /** 練習: 初めて遊ぶミニゲームなら遊び方カードを出し、「始める」のあとで 3・2・1 */

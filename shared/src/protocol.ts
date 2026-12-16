@@ -7,7 +7,7 @@
  * このファイルのメッセージ・問題の形、または既存ミニゲームの答えの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/kaito-masquerade/releases/latest";
@@ -60,7 +60,10 @@ export type MinigameKind =
   | "gems"
   | "jigsaw"
   | "shadow"
-  | "perfume";
+  | "perfume"
+  | "seal"
+  | "dance"
+  | "coins";
 
 // --- ミニゲームの問題(正解は含まない) ---
 
@@ -285,7 +288,10 @@ export type Puzzle =
   | GemsPuzzle
   | JigsawPuzzle
   | ShadowPuzzle
-  | PerfumePuzzle;
+  | PerfumePuzzle
+  | SealPuzzle
+  | DancePuzzle
+  | CoinsPuzzle;
 
 /** 影絵合わせ: 重なった影(どの品の影かは見た目だけで判断する)から、影を作っている品をすべて選ぶ */
 export interface ShadowPuzzle {
@@ -303,6 +309,40 @@ export interface PerfumePuzzle {
   target: string; // 見本の色
   maxDrops: number; // 1本あたりの最大の滴数
 }
+
+// --- 脳トレ3本(封蝋の印章・ダンスの足取り・金貨の勘定) ---
+
+/**
+ * 封蝋の印章: 手紙の封蝋を押した指輪を選ぶ。封蝋には指輪の彫りが左右反対に残る。
+ * 模様は size×size のマス(1 = 彫りあり、行ごとに上から)。向きは模様に織り込み済み、tilt は見た目だけの傾き(度)
+ */
+export interface SealPuzzle {
+  kind: "seal";
+  size: number;
+  seal: { cells: number[]; tilt: number };
+  rings: { cells: number[] }[];
+}
+
+/**
+ * ダンスの足取り: 床のタイルが光った順番を覚えて、同じ順に踏む(reverse なら逆の順)。
+ * 覚えるゲームなので、光る順番は問題に入れて送る(消えた品と同じ)
+ */
+export interface DancePuzzle {
+  kind: "dance";
+  size: number; // 床は size×size
+  steps: number[]; // 光るタイルの番号(左上から 0,1,2…)
+  stepMs: number; // 1歩ぶんの光る時間
+  reverse: boolean;
+}
+
+/** 金貨の勘定: 卓に散らばった硬貨の合計を数える。偽金貨(仮面の刻印)は数えない */
+export interface CoinsPuzzle {
+  kind: "coins";
+  values: number[]; // 硬貨の種類ごとの値(COIN_LABEL の順)
+  coins: { type: number; fake: boolean; x: number; y: number; rot: number }[]; // x,y は 0～1
+}
+
+export const COIN_LABEL = ["銅貨", "銀貨", "金貨"];
 
 /** 影絵合わせの品(絵は img/obj-<番号>.webp) */
 export const SHADOW_ITEM_LABEL = ["ティーポット", "燭台", "バイオリン", "懐中時計", "グランドピアノ", "王冠", "地球儀", "こうもり傘", "木馬", "鳥かご", "シルクハット", "帆船の模型", "蓄音機", "チェスのナイト", "砂時計", "鍵"];
@@ -467,6 +507,9 @@ export const MINIGAME_LABEL: Record<MinigameKind, string> = {
   jigsaw: "破れた肖像画",
   shadow: "影絵合わせ",
   perfume: "香水の調合",
+  seal: "封蝋の印章",
+  dance: "ダンスの足取り",
+  coins: "金貨の勘定",
 };
 
 export const SHOE_LABEL: Record<ShoeKind, string> = {
